@@ -128,24 +128,63 @@ export function makeShop({scene,box,mesh,flat,mat,sign,buildings,obstacles}){
   car.rotation.x=-Math.atan2(high-low,1.56);
   car.position.set(-1.35,drop+(low+high)/2+.02,6.94);
   block(-1.35,6.94,4.52,1.8);
-  const red=flat('#b91e26'), rubber=flat('#212124'), chrome=flat('#aba99f');
+  const red=new T.MeshStandardMaterial({color:'#ad1926',roughness:.31,metalness:.18}), rubber=flat('#212124'), chrome=flat('#aba99f');
+  const shade=painted(256,128,c=>{
+    c.scale(2,1);
+    const gradient=c.createRadialGradient(64,64,18,64,64,64);
+    gradient.addColorStop(0,'#1c130ce0');gradient.addColorStop(.58,'#21160f94');gradient.addColorStop(1,'#21160f00');
+    c.fillStyle=gradient;c.fillRect(0,0,128,128);
+  },'#47372e');
+  const shadowGeo=new T.PlaneGeometry(6.6,3.55,1,36);
+  shadowGeo.rotateX(-Math.PI/2);
+  const coords=shadowGeo.attributes.position;
+  for(let i=0;i<coords.count;i++)coords.setY(i,drop+yardHeight(coords.getZ(i)+6.94)+.025);
+  const shadow=mesh(shadowGeo,new T.MeshBasicMaterial({map:shade.map,transparent:true,depthWrite:false}),g);
+  shadow.castShadow=false;shadow.position.set(-1.35,0,6.94);
   function shell(points,width,m){
     const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)));
     const part=mesh(new T.ExtrudeGeometry(shape,{depth:width,bevelThickness:.055,bevelSize:.055,bevelSegments:4}),m,car);
     part.position.z=-width/2;
   }
   shell([[-2.2,.39],[-2.16,.71],[-1.85,.85],[-1.2,.94],[1.94,.97],[2.2,.84],[2.2,.45],[1.94,.32],[-2,.32]],1.61,red);
-  shell([[-1.27,.92],[-.58,1.37],[-.31,1.43],[.57,1.41],[.85,1.34],[1.56,.94]],1.39,flat('#243339'));
+  const windshield=painted(256,128,c=>{
+    const tint=c.createLinearGradient(0,0,0,128);
+    ['#152133','#344b62','#65788a','#34403c','#202326'].forEach((v,i)=>tint.addColorStop(i/4,v));
+    c.fillStyle=tint;c.fillRect(0,0,256,128);
+    for(let i=0;i<180;i++){
+      c.fillStyle='#1926283b';c.beginPath();
+      c.arc(rand()*256,97+rand()*30,rand()*22,0,Math.PI*2);c.fill();
+    }
+  },'#344552');
+  // Extruded faces use model-space UVs.
+  windshield.map.repeat.set(.31,1.64);
+  windshield.map.offset.set(.45,-1.47);
+  shell([[-1.27,.92],[-.58,1.37],[-.31,1.43],[.57,1.41],[.85,1.34],[1.56,.94]],1.39,windshield);
   box(1.19,.075,1.48,.06,1.47,0,red,car);
+  const hub=painted(256,256,c=>{
+    const steel=c.createLinearGradient(0,0,80,256);
+    steel.addColorStop(0,'#e1e3e3');steel.addColorStop(1,'#716e69');
+    c.fillStyle=steel;c.fillRect(0,0,256,256);c.translate(128,128);
+    for(let j=0;j<10;j++){
+      c.rotate(Math.PI/5);c.fillStyle='#343233';c.beginPath();
+      c.ellipse(0,84,14,24,0,0,Math.PI*2);c.fill();
+    }
+    c.fillStyle='#777776';c.beginPath();c.arc(0,0,32,0,Math.PI*2);c.fill();
+  },'#999997');
   for(const side of [-1,1]){
     for(const [x,a,l] of [[-.94,-.98,.88],[.07,.04,.55],[1.13,1,.87]])
       box(.075,l,.09,x,1.19,.75*side,red,car).rotation.z=a;
     for(const x of [-1.45,1.43]){
+      const cap=mesh(new T.CircleGeometry(.21,32),hub,car);
+      cap.position.set(x,.36,.929*side);cap.rotation.y=side<0?Math.PI:0;
       for(const [r,d,m] of [[.346,.25,rubber],[.216,.27,chrome],[.091,.284,slate]]){
         const wheel=mesh(new T.CylinderGeometry(r,r,d,32),m,car);
         wheel.position.set(x,.36,.78*side);wheel.rotation.x=Math.PI/2;
       }
     }
+    box(3.84,.045,.02,0,.91,.866*side,red,car);
+    box(2.27,.048,.03,0,.342,.865*side,rubber,car);
+    for(const x of [-1.03,.04,1.05])box(.012,.49,.015,x,.621,.866*side,dark,car);
     for(const x of [-.21,.88])box(.17,.032,.04,x,.83,.87*side,dark,car);
     box(.32,.14,.24,-2.05,.74,.735*side,ivory,car);
     box(.18,.22,.21,2.1,.78,.76*side,flat('#e73122'),car);

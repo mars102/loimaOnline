@@ -57,7 +57,7 @@ export function market({scene,mesh,box,flat,mat,obstacles}){
       box(.15,.23,.09,.79*s,.94,-nose-.05,flat('#a62f1d'),g);
     }
   }
-  van(-11.8,4.52,false);van(-21,-5.95,true);
+  van(-11.8,3.55,false);van(-21,-5.95,true);
   const stall=place(-23,-10.15,3.2,6.1);
   const canvas=flat('#564943');
   box(.1,2.33,6,-1.55,1.16,0,canvas,stall);
