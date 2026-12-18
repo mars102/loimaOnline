@@ -1,4 +1,5 @@
-import { Hunt, bottlePrice } from '../systems/Hunt'
+import { createShopInterior } from '../world/village/ShopInterior'
+import { Hunt } from '../systems/Hunt'
 import * as T from 'three'
 import { isQuestEntrance } from '@loima/shared'
 import { compact, setupControls } from './InputManager'
@@ -27,22 +28,73 @@ function shopDistance() {
 function refreshShop() {
   const distance = shopDistance()
   session.purchase = ''
-  if (distance > 17 || hunt.inventory === 'call') return
-  if (hunt.inventory === 'bottle') {
-    session.purchase = '«Талка» в рюкзаке · ' + hunt.balance + ' ₽ · Иди к остановке'
-  } else if (distance < 3.2) {
-    session.purchase =
-      'F · Купить водку «Талка» за ' + bottlePrice + ' ₽ · Баланс ' + hunt.balance + ' ₽'
-  } else session.purchase = 'Лавка · К двери справа · ' + Math.round(distance) + ' м'
+  if (distance > 17 || session.shopping) return
+  if (distance < 3.2) session.purchase = 'F · Войти в магазин'
+  else if (hunt.inventory === 'bottle') session.purchase = '«Талка» в рюкзаке · Иди к остановке'
+  else session.purchase = 'Лавка · К двери справа · ' + Math.round(distance) + ' м'
+}
+export function shopStock() {
+  return { balance: hunt.balance, cans: hunt.cannedFood, item: hunt.inventory }
+}
+export function purchase(product: 'can' | 'bottle') {
+  if (!session.shopping) return false
+  return product === 'can' ? hunt.buyCan() : hunt.buy()
+}
+let interior: T.Scene | undefined
+const outside = new T.Vector3()
+let outsideYaw = 0,
+  outsidePitch = 0
+function shopAction() {
+  if (Math.abs(camera.position.x) < 0.94) {
+    if (camera.position.z < 0.48) return 'F · Поговорить с Верой'
+    if (camera.position.z > 2.17) return 'F · Выйти на улицу'
+  }
+  return 'Подойдите к Вере за прилавком'
+}
+export function closeCounter() {
+  session.shopping = false
+  start()
+}
+function exitShop() {
+  session.insideShop = false
+  document.body.classList.remove('in-shop')
+  keys.clear()
+  camera.position.copy(outside)
+  yaw = outsideYaw
+  pitch = outsidePitch
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+  redraw = true
+  refreshShop()
 }
 export function huntAction() {
   if (!started || !active) return
   if (inForest) {
     forest.huntAction()
     updateForest(0, 0, 0)
+  } else if (session.insideShop) {
+    if (Math.abs(camera.position.x) >= 0.94) return
+    if (camera.position.z > 2.17) exitShop()
+    else if (camera.position.z < 0.48) {
+      keys.clear()
+      active = false
+      drag = null
+      document.exitPointerLock?.()
+      session.shopping = true
+    }
   } else if (shopDistance() < 3.2) {
-    hunt.buy()
-    refreshShop()
+    interior ??= createShopInterior()
+    outside.copy(camera.position)
+    outsideYaw = yaw
+    outsidePitch = pitch
+    keys.clear()
+    session.insideShop = true
+    document.body.classList.add('in-shop')
+    camera.position.set(0, 1.64, 1.96)
+    yaw = 0
+    pitch = -0.11
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    session.purchase = shopAction()
+    redraw = true
   }
 }
 const $ = (id: string) => document.getElementById(id)!
@@ -229,12 +281,20 @@ $('full').onclick = async () => {
 const canvas: HTMLCanvasElement = renderer.domElement
 const motion = setupControls(keys)
 document.addEventListener('keydown', (e) => {
+  if (session.shopping) {
+    if (e.code === 'Escape' && !e.repeat) closeCounter()
+    return
+  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
     e.preventDefault()
   if (e.code === 'Escape') {
     keys.clear()
   }
-  if (e.code === 'KeyM') $('mapToggle').click()
+  if (session.insideShop && e.code === 'KeyQ') {
+    exitShop()
+    return
+  }
+  if (!session.insideShop && e.code === 'KeyM') $('mapToggle').click()
   if (started && $('about').classList.contains('hidden')) {
     active = true
     if (e.code === 'KeyF') {
@@ -357,27 +417,38 @@ function frame(now: number) {
         r /= len
         const dx = (-Math.sin(yaw) * f + Math.cos(yaw) * r) * speed * dt,
           dz = (-Math.cos(yaw) * f - Math.sin(yaw) * r) * speed * dt
-        if (valid(camera.position.x + dx, camera.position.z)) camera.position.x += dx
-        if (valid(camera.position.x, camera.position.z + dz)) camera.position.z += dz
+        if (session.insideShop) {
+          camera.position.x = T.MathUtils.clamp(camera.position.x + dx, -2.14, 2.14)
+          camera.position.z = T.MathUtils.clamp(camera.position.z + dz, -0.57, 2.94)
+        } else {
+          if (valid(camera.position.x + dx, camera.position.z)) camera.position.x += dx
+          if (valid(camera.position.x, camera.position.z + dz)) camera.position.z += dz
+        }
         walk += dt * (run ? 16 : 9)
       } else walk = 0
-      if (keys.has('Space') && groundY <= 1.691) {
+      if (session.insideShop) {
+        camera.position.y = 1.64 + Math.sin(walk) * 0.02
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
+        session.purchase = shopAction()
+      } else if (keys.has('Space') && groundY <= 1.691) {
         vertical = 3.9
         keys.delete('Space')
       }
-      vertical -= 9.8 * dt
-      groundY = Math.max(1.69, groundY + vertical * dt)
-      if (groundY === 1.69) vertical = 0
-      camera.position.y =
-        walkingHeight(camera.position.x, camera.position.z) +
-        groundY +
-        (f || r ? Math.sin(walk) * 0.027 : 0)
-      camera.rotation.set(pitch, yaw, 0, 'YXZ')
-      const local = hall.worldToLocal(camera.position.clone())
-      if (isQuestEntrance(local.x, local.z)) setForest(true)
+      if (!session.insideShop) {
+        vertical -= 9.8 * dt
+        groundY = Math.max(1.69, groundY + vertical * dt)
+        if (groundY === 1.69) vertical = 0
+        camera.position.y =
+          walkingHeight(camera.position.x, camera.position.z) +
+          groundY +
+          (f || r ? Math.sin(walk) * 0.027 : 0)
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
+        const local = hall.worldToLocal(camera.position.clone())
+        if (isQuestEntrance(local.x, local.z)) setForest(true)
+      }
     }
   }
-  if (!inForest && now - mapTime > 110) {
+  if (!inForest && !session.insideShop && now - mapTime > 110) {
     mapTime = now
     refreshShop()
     if (!$('mapWrap').classList.contains('hidden')) drawMap(yaw)
@@ -404,7 +475,10 @@ function frame(now: number) {
     redraw ||
     !lastView.equals(camera.matrix)
   ) {
-    renderer.render(inForest ? forest.scene : scene, camera)
+    renderer.render(
+      session.insideShop && interior ? interior : inForest ? forest.scene : scene,
+      camera,
+    )
     lastView.copy(camera.matrix)
     redraw = false
   }

@@ -546,3 +546,9 @@ body:not(.indoors) #replay,
 body:has(#aim[aria-pressed='true']) #crosshair {
   opacity: 0;
 }
+.in-shop :is(.map-panel, .location, .controlbar, #places, .actions, #info) {
+  display: none !important;
+}
+.in-shop:has(dialog[open]) :is(#purchase, #stick, #crosshair) {
+  visibility: hidden;
+}

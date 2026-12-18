@@ -5,6 +5,8 @@ export const useSession = defineStore('session', {
     stage: 'loading' as Stage,
     requested: false,
     notice: '',
+    insideShop: false,
+    shopping: false,
     purchase: '',
     huntLabel: '',
     aiming: false,

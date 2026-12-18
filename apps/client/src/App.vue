@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue'
 import LoadingScreen from './ui/LoadingScreen.vue'
+import ShopCounter from './ui/ShopCounter.vue'
 import WinterHud from './ui/WinterHud.vue'
 import { useSession } from './stores/session'
 import { loadGame } from './core/AssetManager'
@@ -52,6 +53,7 @@ onMounted(async () => {
   >
     {{ session.purchase }}
   </button>
+  <ShopCounter v-if="session.shopping && game" :game="game" />
   <WinterHud
     @aim="game?.aim($event)"
     @hunt="game?.huntAction()"
