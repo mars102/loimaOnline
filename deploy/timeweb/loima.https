@@ -1,0 +1,20 @@
+# Managed by loima-online
+server {
+    listen 80;
+    server_name loimaonline.ru;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://loimaonline.ru$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name loimaonline.ru;
+    ssl_certificate /etc/letsencrypt/live/loimaonline.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/loimaonline.ru/privkey.pem;
+    location / {
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $loima_upstream loima-web;
+        proxy_pass http://$loima_upstream:80;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

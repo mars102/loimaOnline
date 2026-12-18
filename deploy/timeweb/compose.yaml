@@ -1,0 +1,15 @@
+name: loima-online
+services:
+  game:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+    networks:
+      proxy:
+        aliases:
+          - loima-web
+networks:
+  proxy:
+    external: true
+    name: investhold-prod_investhold-network
