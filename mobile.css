@@ -102,3 +102,14 @@ body:not(.indoors) #replay,.indoors #crosshair {display:none!important}
     box-shadow:0 4px 18px #061d1599;
   }
 }
+
+#start { gap:12px;justify-content:center }
+#start::before { content:"▶";font-size:14px }
+#start[aria-busy="true"] { background:#e2ead6;color:#253b31;font-size:16px }
+#start[aria-busy="true"]::before {
+  content:"";width:18px;height:18px;flex:none;border:3px solid #253b3138;
+  border-top-color:#253b31;border-radius:50%;animation:walk-loading .85s linear infinite;
+}
+#startLabel small { display:block;font-size:13px;font-weight:500;margin-top:3px }
+@keyframes walk-loading { to { transform:rotate(360deg) } }
+@media(prefers-reduced-motion:reduce){ #start[aria-busy="true"]::before { animation:none } }

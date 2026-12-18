@@ -14,27 +14,31 @@
   <div id="stick" aria-label="Джойстик движения"><i></i></div>
   <div class="actions"><button data-key="ShiftLeft">Бег</button><button data-key="Space">Прыжок</button></div>
 </div>
-<div id="intro" class="overlay"><div class="intro-box"><div class="eyebrow"><span class="dot"></span> ВИРТУАЛЬНАЯ ПРОГУЛКА</div><h2>Село <br>Лойма<span>.</span></h2><p>Летний день на улице На Лальск. Пройдись по знакомым местам, от площадки у магазина до соседнего перекрёстка. Зайди внутрь остановки, чтобы прокатиться на мотособаке по зимнему лесу.</p><div class="touch-help">Двигайся джойстиком слева. Для обзора веди пальцем по экрану.</div><button type="button" id="start" class="primary">Начать прогулку <span>▶</span></button><p class="note">Реконструкция по спутниковой карте и панорамам июля 2021 года. Здания, фасады и расстояния приблизительны.</p><div id="err" role="alert"></div></div></div>
+<div id="intro" class="overlay"><div class="intro-box"><div class="eyebrow"><span class="dot"></span> ВИРТУАЛЬНАЯ ПРОГУЛКА</div><h2>Село <br>Лойма<span>.</span></h2><p>Летний день на улице На Лальск. Пройдись по знакомым местам, от площадки у магазина до соседнего перекрёстка. Зайди внутрь остановки, чтобы прокатиться на мотособаке по зимнему лесу.</p><div class="touch-help">Двигайся джойстиком слева. Для обзора веди пальцем по экрану.</div><button type="button" id="start" class="primary" aria-busy="true"><span aria-live="polite" id="startLabel">Загрузка…<small>Нажмите для автозапуска</small></span></button><p class="note">Реконструкция по спутниковой карте и панорамам июля 2021 года. Здания, фасады и расстояния приблизительны.</p><div id="err" role="alert"></div></div></div>
 <div id="about" class="overlay hidden"><section class="about-box"><button id="close" class="close">×</button><div class="eyebrow">О ПРОЕКТЕ</div><h2>Виртуальная Лойма</h2><p>Участок 200 × 200 м вокруг 60.5494782, 48.8099753. Схема дороги и характер построек основаны на просмотренной спутниковой карте и Google Street View (июль 2021).</p><p><strong>Что приблизительно:</strong> габариты, фасады, растительность, точное расположение магазина, мелкие объекты и рельеф. Фасад магазина-лавки воссоздан по панораме июля 2021 года. Размеры и текст табличек приблизительны.</p><p>Это самостоятельная 3D-модель, не панорама. Интерьеры пока не доступны.</p><a href="https://www.google.com/maps/@60.5494782,48.8099753,265m/data=!3m1!1e3" target="_blank" rel="noopener">Открыть исходную карту</a><button id="resume" class="primary">Вернуться к прогулке</button></section></div>
 <script>
   // Accept taps while the 3D modules are still downloading.
   const playButton = document.getElementById('start');
+  const label = document.getElementById('startLabel');
   let launch;
   let requested = false;
   playButton.onclick = () => {
     if (launch) return launch();
+    if (requested) return;
     requested = true;
-    playButton.textContent = 'Загружаем прогулку…';
-    playButton.setAttribute('aria-busy', 'true');
+    label.textContent = 'Запустим после загрузки…';
   };
-  import('./game.js').then(game => {
+  import('./game.js').then(async game => {
+    // Let the first village frame render before signalling readiness.
+    await new Promise(requestAnimationFrame);
     launch = game.start;
     playButton.removeAttribute('aria-busy');
+    label.textContent = 'Начать прогулку';
     if (requested) launch();
   }).catch(error => {
     console.error(error);
     playButton.removeAttribute('aria-busy');
-    playButton.textContent = 'Загрузить ещё раз';
+    label.textContent = 'Загрузить ещё раз';
     document.getElementById('err').textContent = 'Не удалось загрузить игру. Проверьте соединение и повторите попытку.';
     playButton.onclick = () => location.reload();
   });
