@@ -4,10 +4,12 @@ import LoadingScreen from './ui/LoadingScreen.vue'
 import ShopCounter from './ui/ShopCounter.vue'
 import WinterHud from './ui/WinterHud.vue'
 import { useSession } from './stores/session'
+import { unlockMovement } from './systems/MovementAudio'
 import { loadGame } from './core/AssetManager'
 const session = useSession()
 const game = shallowRef<Awaited<ReturnType<typeof loadGame>>>()
 function play() {
+  unlockMovement()
   if (session.stage === 'failed') return location.reload()
   if (!game.value) {
     session.requested = true

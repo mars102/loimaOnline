@@ -1,0 +1,117 @@
+import url from '../assets/audio/movement.wav?url'
+
+type Surface = 'snow' | 'gravel' | 'wood'
+const offsets = { snow: 0, gravel: 2, wood: 4 }
+let ctx: AudioContext | undefined,
+  bank: AudioBuffer | undefined,
+  loading = false
+
+// Called directly by the start tap, even if the 3D scene is still loading.
+export function unlockMovement() {
+  if (typeof AudioContext === 'undefined') return
+  const audio = (ctx ??= new AudioContext())
+  if (audio.state !== 'running') void audio.resume().catch(() => {})
+  if (loading || bank) return
+  loading = true
+  void fetch(url)
+    .then((response) => response.arrayBuffer())
+    .then((data) => audio.decodeAudioData(data))
+    .then((decoded) => {
+      bank = decoded
+    })
+    .catch(() => {})
+    .finally(() => {
+      loading = false
+    })
+}
+
+function source(
+  audio: AudioContext,
+  buffer: AudioBuffer,
+  offset: number,
+  length: number,
+  volume: number,
+  rate: number,
+  loop = false,
+) {
+  const node = audio.createBufferSource(),
+    gain = audio.createGain()
+  node.buffer = buffer
+  node.playbackRate.value = rate
+  gain.gain.value = volume
+  node.connect(gain).connect(audio.destination)
+  if (loop) {
+    node.loop = true
+    node.loopStart = offset
+    node.loopEnd = Math.min(buffer.duration, offset + length)
+    node.start(0, offset)
+  } else node.start(0, offset, length)
+  return { node, gain: gain.gain }
+}
+
+type Sound = ReturnType<typeof source>
+let engine: { idle: Sound; drive: Sound; starter?: Sound } | undefined
+let stride = 0,
+  rest = 0.4,
+  lastStep = -1
+function stopEngine() {
+  if (!engine || !ctx) return
+  const now = ctx.currentTime
+  for (const sound of [engine.starter, engine.idle, engine.drive]) {
+    if (!sound) continue
+    sound.gain.setTargetAtTime(0, now, 0.038)
+    sound.node.stop(now + 0.22)
+  }
+  engine = undefined
+}
+
+export function silenceMovement() {
+  stopEngine()
+  stride = 0
+  rest = 0.4
+}
+
+export function movement(dt: number, distance: number, surface: Surface, speed: number | null) {
+  if (!ctx || !bank || ctx.state !== 'running' || document.hidden) return
+  if (speed !== null) {
+    const now = ctx.currentTime
+    if (!engine) {
+      engine = {
+        starter: source(ctx, bank, 6, 1, 0.71, 1),
+        idle: source(ctx, bank, 7, 4, 0, 0.79, true),
+        drive: source(ctx, bank, 11, 5, 0, 0.69, true),
+      }
+    }
+    const power = Math.min(1, Math.abs(speed) / 12)
+    const { idle, drive } = engine
+    idle.node.playbackRate.setTargetAtTime(0.8 + 0.55 * power, now, 0.11)
+    drive.node.playbackRate.setTargetAtTime(0.68 + 0.48 * power, now, 0.14)
+    idle.gain.setTargetAtTime(0.42 * (1 - power), now, 0.12)
+    drive.gain.setTargetAtTime(0.63 * Math.sqrt(power), now, 0.14)
+    stride = 0
+    rest = 0.4
+    return
+  }
+  stopEngine()
+  if (distance < 0.001 || distance > dt * 6.1 || dt <= 0) {
+    rest += dt
+    if (rest > 0.18) stride = 0
+    return
+  }
+  const running = distance / dt > 4
+  const length = running ? 1.82 : surface === 'wood' ? 1.06 : 1.32
+  if (rest > 0.18) stride = length * 0.8
+  rest = 0
+  stride += distance
+  if (stride < length) return
+  stride -= length
+  lastStep = (lastStep + 1 + Math.floor(Math.random() * 3)) % 4
+  source(
+    ctx,
+    bank,
+    offsets[surface] + lastStep * 0.5,
+    0.5,
+    running ? 0.68 : 0.51,
+    (running ? 1.15 : 1) * (0.95 + Math.random() * 0.1),
+  )
+}

@@ -1,3 +1,4 @@
+import { movement, silenceMovement, unlockMovement } from '../systems/MovementAudio'
 import { createShopInterior } from '../world/village/ShopInterior'
 import { Hunt } from '../systems/Hunt'
 import * as T from 'three'
@@ -128,6 +129,7 @@ const spawn = () => {
 let forest: ReturnType<typeof createForest>,
   inForest = false
 function setForest(enabled: boolean) {
+  silenceMovement()
   inForest = enabled
   document.body.classList.remove('rescue')
   document.body.classList.toggle('forest', enabled)
@@ -322,6 +324,16 @@ $('full').onclick = async () => {
 }
 const canvas: HTMLCanvasElement = renderer.domElement
 const motion = setupControls(keys)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) silenceMovement()
+  else if (started) unlockMovement()
+})
+window.addEventListener('pagehide', silenceMovement)
+function resumeAudio() {
+  if (started) unlockMovement()
+}
+document.addEventListener('pointerdown', resumeAudio, { passive: true })
+document.addEventListener('keydown', resumeAudio)
 document.addEventListener('keydown', (e) => {
   if (session.bag) {
     if (!e.repeat && (e.code === 'KeyI' || e.code === 'Escape')) backpack()
@@ -453,6 +465,9 @@ function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
   if (active && started) {
+    const { x: oldX, z: oldZ } = camera.position
+    const wasForest = inForest
+    const wasInside = inForest && forest.indoors
     let f =
       (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
       (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0)
@@ -501,7 +516,20 @@ function frame(now: number) {
         if (isQuestEntrance(local.x, local.z)) setForest(true)
       }
     }
-  }
+    const distance = Math.hypot(camera.position.x - oldX, camera.position.z - oldZ)
+    if (wasForest !== inForest || (inForest && (wasInside !== forest.indoors || forest.rescuing))) {
+      silenceMovement()
+    } else if (inForest) {
+      movement(dt, distance, forest.indoors ? 'wood' : 'snow', forest.engineSpeed)
+    } else {
+      movement(
+        dt,
+        session.insideShop || groundY === 1.69 ? distance : 0,
+        session.insideShop ? 'wood' : 'gravel',
+        null,
+      )
+    }
+  } else silenceMovement()
   if (!inForest && !session.insideShop && now - mapTime > 110) {
     mapTime = now
     refreshShop()

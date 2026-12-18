@@ -520,6 +520,9 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           pack.start()
         })
     },
+    get engineSpeed() {
+      return riding && !camp.broken ? speed : null
+    },
     get indoors() {
       return inside
     },
