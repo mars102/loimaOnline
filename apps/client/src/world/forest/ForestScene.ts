@@ -1,3 +1,5 @@
+import { forestImpacts, type Ground } from './Impacts'
+import { createWildlife } from './Wildlife'
 import { createPack } from './Pack'
 import { createCamp } from './Camp'
 import { Hunt, playCall } from '../../systems/Hunt'
@@ -33,13 +35,16 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     if (!clearing(x, z) && Math.abs(x - trail(z)) > 3.1 && x * x + z * z > 25)
       trees.push({ x, z, size: 0.5 + random() * 0.78 })
   }
+  let ground: Ground = () => 0
   let snowfall: ((p: T.Vector3, dt: number) => void) | undefined
   if (!software) {
     scene.remove(snow)
     sun.intensity = 0.48
     sun.color.set(0xe4eeff)
     sky.intensity = 0.94
-    snowfall = winter(scene, bike, trees, trail, random)
+    const snowfield = winter(scene, bike, trees, trail, random)
+    snowfall = snowfield.update
+    ground = snowfield.ground
   } else {
     function layer(geometry: T.BufferGeometry, color: number, level: number) {
       const material = new T.MeshLambertMaterial({ color })
@@ -79,14 +84,17 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     new T.Vector3(doorX - 13.5, 0, doorZ - 9.85),
     new T.Vector3(doorX - 8.5, 2.7, doorZ - 9.64),
   )
-  const pack = createPack(scene, doorX, free)
+  const impacts = forestImpacts(scene, ground, software)
+  const wildlife = createWildlife(scene, trees, ground)
+  const pack = createPack(scene, doorX, free, cabin.openDoor, impacts.blood, ground)
   const camp = createCamp(scene, bike, doorX, trees, free)
   function obstructed(caster: T.Raycaster, distance: number) {
     const ray = caster.ray,
       point = new T.Vector3()
     let nearest = distance,
       object: T.Object3D | undefined
-    const moving = [bike, ...pack.targets]
+    let trunk: ForestTree | undefined
+    const moving = [bike, ...pack.targets, ...wildlife.targets]
     for (const obj of moving) obj.updateMatrixWorld(true)
     const hit = caster
       .intersectObjects(moving, true)
@@ -95,44 +103,49 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       nearest = hit.distance
       object = hit.object
     }
-    function check(v: T.Vector3 | null) {
+    function check(v: T.Vector3 | null, tree?: ForestTree) {
       if (!v) return
       const d = v.distanceTo(ray.origin)
       if (d < nearest) {
         nearest = d
+        trunk = tree
         object = undefined
       }
     }
     for (const box of [hut, rack]) check(ray.intersectBox(box, point))
+    for (const { branch, tree } of wildlife.branches) {
+      branch.updateMatrixWorld(true)
+      const branchHit = caster.intersectObject(branch, true).find((h) => h.object.visible)
+      if (branchHit) check(branchHit.point, tree)
+    }
     const { x, z } = ray.direction
     for (const tree of trees) {
       const dx = tree.x - ray.origin.x,
         dz = tree.z - ray.origin.z
       const t = (dx * x + dz * z) / (x * x + z * z)
-      if (t <= 0 || t >= nearest || Math.hypot(dx - x * t, dz - z * t) > tree.size * 0.18) continue
-      const r = tree.size * 0.18
+      if (!Number.isFinite(t) || t <= 0 || t - tree.size >= nearest) continue
+      const height = ray.origin.y + ray.direction.y * t
+      const r = tree.size * (0.21 - 0.145 * T.MathUtils.clamp(height / (12 * tree.size), 0, 1))
       const perpendicular = (dx - x * t) ** 2 + (dz - z * t) ** 2
-      const front = t - Math.sqrt(Math.max(0, r * r - perpendicular) / (x * x + z * z))
-      if (ray.at(front, point).y < tree.size * 5) check(point)
+      if (perpendicular > r * r) continue
+      const front = t - Math.sqrt((r * r - perpendicular) / (x * x + z * z))
+      if (front > 0 && ray.at(front, point).y <= tree.size * (software ? 3 : 12)) check(point, tree)
     }
     if (ray.direction.y < 0) {
       let height = 0
       for (let i = 0; i < 4; i++) {
         ray.at((height - ray.origin.y) / ray.direction.y, point)
-        if (software) break
-        const d = Math.abs(point.x - trail(point.z))
-        const ripple =
-          Math.sin(point.x * 3 + point.z) * Math.cos(point.z * 2.7) +
-          Math.sin(point.z * 0.73 + point.x)
-        height =
-          T.MathUtils.smoothstep(d, 0.68, 2.7) * (0.25 + 0.085 * ripple) -
-          0.054 * Math.exp(-(((d - 0.32) / 0.115) ** 2))
+        height = ground(point.x, point.z)
       }
       check(point)
     }
+    wildlife.shot(ray.origin, trunk)
+    if (trunk) impacts.snow(trunk, ray.at(nearest, point).y)
     if (nearest >= distance) return false
     if (object) {
-      if (!pack.hit(object)) camp.hitBike(ray.at(nearest, point))
+      ray.at(nearest, point)
+      if (wildlife.hit(object, ray.direction)) impacts.blood(point, ray.direction)
+      else if (!pack.hit(object, point, ray.direction)) camp.hitBike(point)
     } else if (nearest < 110) camp.mark(ray.at(nearest - 0.03, point))
     return true
   }
@@ -147,6 +160,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
     return false
   }
+  let holdingAxe = false
   let riding = false,
     speed = 0,
     inside = false
@@ -162,7 +176,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   }
   const parked = new T.Vector3()
   function stop() {
+    sky.intensity = software ? 1.65 : 0.94
+    impacts.reset()
+    wildlife.reset()
     pack.reset()
+    holdingAxe = false
     camp.reset()
     range.reset()
     cabin.stop()
@@ -186,7 +204,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     )
   }
   function reset(camera: T.PerspectiveCamera) {
+    sky.intensity = software ? 1.65 : 0.94
+    impacts.reset()
+    wildlife.reset()
     pack.reset()
+    holdingAxe = false
     camp.reset()
     range.reset()
     riding = false
@@ -207,15 +229,20 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     const p = camera.position,
       b = bike.position
     if (!inside) {
+      impacts.update(dt)
+      wildlife.update(p, dt)
       camp.update(dt)
-      const wasRescuing = pack.rescuing
+      const wasRescuing = pack.rescuing || pack.speaking
       pack.update(p, dt)
-      if (wasRescuing && !pack.rescuing) p.y = 1.69
-      if (pack.rescuing) {
+      sky.intensity = pack.speaking ? 1.86 : software ? 1.65 : 0.94
+      if (wasRescuing && !pack.rescuing && !pack.speaking) p.y = 1.69
+      if (pack.rescuing || pack.speaking) {
+        holdingAxe = false
+        camp.pose(camera, false)
         if (range.mode === 'hands') range.pocket()
         p.copy(pack.rescueView)
-        yaw = Math.atan2(p.x - doorX, p.z - doorZ - 1)
-        pitch = -0.17
+        yaw = Math.atan2(p.x - doorX, p.z - doorZ - (pack.speaking ? 1.65 : 1))
+        pitch = pack.speaking ? -0.11 : -0.17
         camera.rotation.set(pitch, yaw, 0, 'YXZ')
         return { yaw, pitch, near: false, label: null, hint: pack.hint(p, yaw) }
       }
@@ -223,6 +250,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     range.updateVisibility(p)
     const distance = Math.hypot(p.x - doorX, p.z - doorZ)
     if (action && !inside && !riding && range.canTake(p)) {
+      holdingAxe = false
       range.take()
       action = false
     }
@@ -233,7 +261,12 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       !pack.active &&
       distance >= 2.2 &&
       (!bikeNear || camp.broken || !camp.axe)
-    if (action && canGather && camp.interact(p)) action = false
+    const canChop = canGather && (!camp.axe || holdingAxe)
+    if (action && canChop && camp.interact(p)) {
+      if (range.mode === 'hands') range.pocket()
+      holdingAxe = true
+      action = false
+    }
     if (inside) {
       const step = (dt * 2) / Math.max(1, Math.hypot(f, r))
       const x = T.MathUtils.clamp(p.x + step * (Math.cos(yaw) * r - Math.sin(yaw) * f), -2.46, 2.46)
@@ -257,6 +290,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     } else if (action && !pack.active && !riding && distance < 2.2 && p.z > doorZ) {
       if (range.mode === 'hands') range.pocket()
       reply = ''
+      holdingAxe = false
+      pack.dismiss()
       inside = true
       parked.copy(p)
       p.set(0, 1.42, T.MathUtils.clamp(0.2 + 0.97 / camera.aspect, 1.33, 1.98))
@@ -288,6 +323,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       }
     } else if (action && !pack.active && !camp.broken && bikeNear) {
       if (range.mode === 'hands') range.pocket()
+      holdingAxe = false
       riding = true
       yaw = bike.rotation.y
       pitch = -0.036
@@ -315,7 +351,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     camera.rotation.set(pitch + vibration, yaw, vibration * 0.45, 'YXZ')
     const atDoor =
       !pack.active && !riding && Math.hypot(p.x - doorX, p.z - doorZ) < 2.2 && p.z > doorZ
-    const gather = canGather ? camp.nearby(p) : ''
+    const gather = canChop ? camp.nearby(p) : ''
+    camp.pose(camera, holdingAxe)
     const score = range.tick(camera, dt)
     const pickup = !riding && range.canTake(p)
     const carrying = range.mode === 'pocket' || range.mode === 'hands'
@@ -369,13 +406,13 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return pack.health
     },
     eat() {
-      if (pack.health < 100 && !pack.rescuing && hunt.eat()) pack.heal()
+      if (pack.health < 100 && !pack.rescuing && !pack.speaking && hunt.eat()) pack.heal()
     },
     get hasGun() {
       return range.mode === 'hands' || range.mode === 'pocket'
     },
     get rescuing() {
-      return pack.rescuing
+      return pack.rescuing || pack.speaking
     },
     get campfire() {
       return camp.campfire
@@ -397,6 +434,23 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     },
     build(camera: T.PerspectiveCamera, yaw: number) {
       return !inside && !riding && !pack.active && camp.build(camera.position, yaw)
+    },
+    reload: range.reload,
+    get holdingAxe() {
+      return holdingAxe
+    },
+    get canEquip() {
+      return !inside && !riding && !pack.rescuing && !pack.speaking
+    },
+    equip(slot: 'gun' | 'axe') {
+      if (inside || riding || pack.rescuing) return
+      if (slot === 'axe' && camp.axe) {
+        if (range.mode === 'hands') range.pocket()
+        holdingAxe = !holdingAxe
+      } else if (slot === 'gun' && (range.mode === 'pocket' || range.mode === 'hands')) {
+        holdingAxe = false
+        range.pocket()
+      }
     },
     aim: range.aim,
     huntAction,
@@ -423,7 +477,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     },
     get carrying() {
       return (
-        !pack.rescuing && !inside && !riding && (range.mode === 'pocket' || range.mode === 'hands')
+        !pack.rescuing &&
+        !pack.speaking &&
+        !inside &&
+        !riding &&
+        (range.mode === 'pocket' || range.mode === 'hands')
       )
     },
     get celebrating() {
@@ -433,7 +491,10 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return range.achievement
     },
     pocket() {
-      if (!inside && !riding) range.pocket()
+      if (!inside && !riding && !pack.rescuing) {
+        if (holdingAxe) holdingAxe = false
+        else range.pocket()
+      }
     },
     drop(camera: T.PerspectiveCamera) {
       if (inside || riding) return
@@ -453,7 +514,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       range.drop(p, software ? 0 : edge * (0.23 + 0.085 * ripple) + 0.04)
     },
     fire(camera: T.PerspectiveCamera) {
-      if (!inside && !riding) range.fire(camera, obstructed, pack.start)
+      if (!inside && !riding)
+        range.fire(camera, obstructed, (point, direction) => {
+          impacts.blood(point, direction, true)
+          pack.start()
+        })
     },
     get indoors() {
       return inside

@@ -12,6 +12,7 @@ type Shape = (
 ) => T.Mesh
 export function decorate(
   outside: T.Group,
+  door: T.Group,
   room: T.Scene,
   box: Shape,
   oval: Shape,
@@ -85,9 +86,9 @@ export function decorate(
     new T.MeshStandardMaterial({ color: 0x125939 }),
   )
   wreath.position.set(0, 1.58, 0.2)
-  outside.add(wreath)
+  door.add(wreath)
   for (const s of [-1, 1])
-    oval(outside, 0xbe1723, s * 0.077, 1.36, 0.27, 0.09, 0.054, 0.03).rotation.z = s * 0.48
+    oval(door, 0xbe1723, s * 0.077, 1.36, 0.27, 0.09, 0.054, 0.03).rotation.z = s * 0.48
   strand(room, 36, (t) => [-2.65 + t * 5.3, 2.32 - sag(t), -1.79], 0.024)
   const tree = new T.Group()
   tree.position.set(1.43, 0, -1.16)

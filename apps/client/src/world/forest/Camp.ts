@@ -36,13 +36,89 @@ export function createCamp(
   mesh(stump, new T.CylinderGeometry(0.33, 0.33, 0.025, 14), 0xdeac6e, 0, 0.66, 0)
   stump.add(axe)
   axe.position.y = 0.79
-  axe.rotation.z = -0.42
-  mesh(axe, new T.BoxGeometry(0.115, 0.32, 0.31), 0x59606b, 0, 0, 0)
-  mesh(axe, new T.BoxGeometry(0.12, 0.068, 0.35), 0xbfcbd0, 0, -0.125, 0)
+  axe.rotation.set(1.05, 0, -0.52, 'YXZ')
+  // Forged poll and flared cheek, with a separate honed edge.
+  function cheek(points: number[][], width: number, color: number) {
+    const outline = new T.Shape(points.map(([z, y]) => new T.Vector2(z, y)))
+    const geo = new T.ExtrudeGeometry(outline, {
+      depth: width,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 2,
+    })
+    geo.translate(0, 0, -width / 2).rotateY(-Math.PI / 2)
+    mesh(axe, geo, color, 0, 0, 0)
+  }
+  cheek(
+    [
+      [-0.106, -0.063],
+      [0.08, -0.064],
+      [0.218, -0.087],
+      [0.233, 0.031],
+      [0.199, 0.178],
+      [0.095, 0.087],
+      [0.036, 0.058],
+      [-0.106, 0.057],
+    ],
+    0.085,
+    0x59606b,
+  )
+  cheek(
+    [
+      [0.208, -0.086],
+      [0.25, -0.092],
+      [0.261, 0.029],
+      [0.224, 0.202],
+      [0.195, 0.172],
+      [0.228, 0.03],
+    ],
+    0.049,
+    0xd4dee2,
+  )
   mesh(axe, new T.CylinderGeometry(0.046, 0.039, 0.93, 10), 0xb56226, 0, 0.44, 0)
   mesh(axe, new T.CylinderGeometry(0.052, 0.05, 0.22, 10), 0xa9210b, 0, 0.83, 0)
-  const swing = axe.clone()
-  scene.add(swing)
+  const hand = new T.Group()
+  hand.name = 'Held axe'
+  scene.add(hand)
+  const tool = axe.clone()
+  hand.add(tool)
+  tool.scale.setScalar(0.68)
+  tool.rotation.set(Math.PI, 0.87, 0.015, 'YXZ')
+  tool.position.set(0, 0.35, 0)
+  mesh(
+    hand,
+    new T.CylinderGeometry(0.065, 0.092, 0.4, 14),
+    0x29496a,
+    0.034,
+    -0.09,
+    0.16,
+  ).rotation.x = -1.05
+  mesh(hand, new T.SphereGeometry(0.082, 14, 10), 0x454933, 0, 0, 0)
+  for (let i = 0; i < 4; i++)
+    mesh(
+      hand,
+      new T.CapsuleGeometry(0.019, 0.065, 4, 8),
+      0x5d603e,
+      -0.026,
+      0.052 - i * 0.034,
+      0.04,
+    ).rotation.z = 1.48
+  mesh(hand, new T.CapsuleGeometry(0.025, 0.082, 4, 8), 0x484b35, 0.034, 0.027, 0.063).rotation.z =
+    -0.73
+  function pose(camera: T.PerspectiveCamera, held: boolean) {
+    hand.visible = held
+    if (!held) {
+      chop = 0
+      return
+    }
+    const swing = Math.sin((chop * Math.PI) / 0.51)
+    const x = Math.min(0.29, 0.213 * camera.aspect)
+    hand.position.set(x * (1 - swing * 0.7), -0.24 - swing * 0.06, -0.53 - swing * 0.14)
+    hand.position.applyQuaternion(camera.quaternion).add(camera.position)
+    hand.quaternion.copy(camera.quaternion)
+    hand.rotateX(-0.36 - swing * 1.31)
+    hand.rotateZ(-0.07 + swing * 0.44)
+  }
   let chop = 0
   function plume(smoke: boolean) {
     if (typeof document === 'undefined') return null
@@ -105,7 +181,8 @@ export function createCamp(
     return group
   }
   const camp = new T.Group()
-  scene.add(camp)
+  const fires: T.Group[] = []
+  let count = 0
   const blaze = flames(camp, 0.23),
     engine = flames(bike, 0.55)
   for (let i = 0; i < 6; i++)
@@ -143,10 +220,12 @@ export function createCamp(
     scar.visible = true
   }
   function reset() {
-    swing.visible = false
+    hand.visible = false
     chop = 0
     axe.visible = true
-    camp.visible = blaze.visible = engine.visible = false
+    for (const fire of fires) fire.visible = false
+    count = 0
+    engine.visible = false
     chopped.clear()
     wood = damage = time = until = index = 0
     scars.forEach((m) => (m.visible = false))
@@ -170,14 +249,10 @@ export function createCamp(
     if (!nearby(p)) return false
     if (axe.visible) {
       axe.visible = false
-      notice('Топор в рюкзаке · Подойди к дереву')
+      notice('Топор в руках · Подойди к дереву')
     } else {
       const tree = treeAt(p)!
       chop = 0.51
-      swing.visible = true
-      swing.position.set(tree.x, 1.1, tree.z)
-      swing.rotation.order = 'YXZ'
-      swing.rotation.y = Math.atan2(p.x - tree.x, p.z - tree.z)
       chopped.add(tree)
       wood++
       notice('Дрова +1 · В рюкзаке ' + wood)
@@ -189,6 +264,7 @@ export function createCamp(
     const x = p.x - 1.85 * Math.sin(yaw),
       z = p.z - 1.85 * Math.cos(yaw)
     if (
+      fires.some((f) => f.visible && Math.hypot(f.position.x - x, f.position.z - z) < 1.65) ||
       !free(x, z, 1) ||
       Math.hypot(x - bike.position.x, z - bike.position.z) < 2 ||
       Math.hypot(x - stump.position.x, z - stump.position.z) < 1.3
@@ -197,41 +273,53 @@ export function createCamp(
       return false
     }
     wood -= 3
-    camp.position.set(x, 0.12, z)
-    camp.visible = blaze.visible = true
+    if (!fires[count]) {
+      blaze.visible = true
+      const fire = camp.clone()
+      scene.add(fire)
+      fires.push(fire)
+    }
+    const fire = fires[count++]
+    fire.position.set(x, 0.12, z)
+    fire.visible = true
     notice('Костёр горит · Потрачено 3 полена')
     return true
   }
   function update(dt: number) {
     time += dt
-    if (chop > 0) {
-      chop = Math.max(0, chop - dt)
-      swing.rotation.x = 1.38 + Math.sin(chop * 8) * 0.7
-      swing.position.y = 0.95 + chop
-      swing.visible = chop > 0
-    }
-    for (const fire of [engine, blaze]) {
-      if (!fire.visible) continue
-      fire.children.forEach((m, i) => {
-        if (m instanceof T.PointLight) m.intensity = 4 + Math.sin(time * 16)
-        else if (m instanceof T.Sprite) {
-          const smoke = m.userData.smoke
-          const t = (time * (smoke ? 0.48 : 1.28) + i * 0.38197) % 1
-          const radius = 0.24 * (1 - t)
-          m.position.set(
-            Math.sin(i * 2.4) * radius + t * t * 0.22,
-            smoke ? 0.7 + t * 1.65 : 0.15 + t * 0.76,
-            Math.cos(i * 2.4) * radius,
-          )
-          const size = smoke ? 0.55 + t * 0.87 : 0.55 * (1 - t * 0.76)
-          m.scale.set(size, size * (smoke ? 1.1 : 1.8), 1)
-          m.material.rotation = 0.18 * Math.sin(i + time * 3)
-          m.material.opacity = (1 - t) * (smoke && fire === blaze ? 0.4 : 1)
-        } else m.scale.y = 0.5 + 0.24 * Math.sin(time * 11 + i * 3)
-      })
+    chop = Math.max(0, chop - dt)
+    animate(engine)
+    for (let i = 0; i < count; i++) {
+      const group = fires[i].children[0]
+      group.children[0].visible = i >= count - 3
+      animate(group)
     }
   }
+  function animate(fire: T.Object3D) {
+    if (!fire.visible) return
+    fire.children.forEach((m, i) => {
+      if (m instanceof T.PointLight) m.intensity = 4 + Math.sin(time * 16)
+      else if (m instanceof T.Sprite) {
+        const smoke = m.userData.smoke
+        const t = (time * (smoke ? 0.48 : 1.28) + i * 0.38197) % 1
+        const radius = 0.24 * (1 - t)
+        m.position.set(
+          Math.sin(i * 2.4) * radius + t * t * 0.22,
+          smoke ? 0.7 + t * 1.65 : 0.15 + t * 0.76,
+          Math.cos(i * 2.4) * radius,
+        )
+        const size = smoke ? 0.55 + t * 0.87 : 0.55 * (1 - t * 0.76)
+        m.scale.set(size, size * (smoke ? 1.1 : 1.8), 1)
+        m.material.rotation = 0.18 * Math.sin(i + time * 3)
+        m.material.opacity = (1 - t) * (smoke && fire !== engine ? 0.4 : 1)
+      } else m.scale.y = 0.5 + 0.24 * Math.sin(time * 11 + i * 3)
+    })
+  }
   return {
+    pose,
+    get count() {
+      return count
+    },
     nearby,
     interact,
     build,
@@ -248,7 +336,7 @@ export function createCamp(
       return damage > 0
     },
     get campfire() {
-      return camp.visible
+      return count > 0
     },
     get burning() {
       return engine.visible

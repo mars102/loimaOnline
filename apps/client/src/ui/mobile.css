@@ -552,3 +552,18 @@ body:has(#aim[aria-pressed='true']) #crosshair {
 .in-shop:has(dialog[open]) :is(#purchase, #stick, #crosshair) {
   visibility: hidden;
 }
+
+body.rescue :is(#crosshair, #touch, #winter > :not(#rideHint), .trophy) {
+  display: none !important;
+}
+body.forest.rescue #winter {
+  top: auto;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92vw;
+  font-size: 16px;
+  text-align: center;
+  padding: 11px 18px;
+}

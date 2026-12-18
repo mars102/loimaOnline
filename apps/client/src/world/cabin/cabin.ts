@@ -1,3 +1,4 @@
+import { createLyokhaHead } from '../../entities/LyokhaHead'
 import { decorate } from './holidays'
 import * as T from 'three'
 
@@ -76,9 +77,16 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
   box(outside, wood, -0.65, 1.3, -2.25, 5.6, 2.6, 4.5)
   box(outside, brown, -0.65, 2.64, -2, 6.3, 0.16, 5.6)
   box(outside, white, -0.65, 2.84, -2, 6.34, 0.26, 5.65)
-  box(outside, white, 0, 1.16, 0.06, 1.04, 2.32, 0.1)
-  box(outside, 0x15181c, 0, 1.49, 0.12, 0.83, 1.39, 0.035)
-  box(outside, white, 0.36, 1.13, 0.17, 0.04, 0.32, 0.06)
+  const hinge = new T.Group()
+  outside.add(hinge)
+  hinge.position.set(-0.52, 0, 0.06)
+  box(outside, 0x211c19, 0, 1.16, 0.012, 1.02, 2.32, 0.022)
+  box(hinge, white, 0.52, 1.16, 0, 1.04, 2.32, 0.1)
+  box(hinge, 0x15181c, 0.52, 1.49, 0.06, 0.83, 1.39, 0.035)
+  box(hinge, white, 0.88, 1.13, 0.11, 0.04, 0.32, 0.06)
+  function openDoor(amount: number) {
+    hinge.rotation.y = -amount * 1.67
+  }
   box(outside, brown, 0, 0.07, 0.29, 1.3, 0.14, 0.62)
   for (let i = 0; i < 5; i++) {
     box(outside, brown, -2.38, i * 0.14 + 0.1, 0.44, 1.93, 0.12, 0.69)
@@ -200,78 +208,15 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
   for (let i = 0; i < 6; i++) box(room, pine, 0, 0.74, -0.35 + i * 0.175, 1.92, 0.1, 0.173)
   box(room, brown, 0, 0.46, -0.69, 1.44, 0.1, 0.44)
   const skin = 0xd29974,
-    coat = 0x354037,
-    hat = 0x191b21
+    coat = 0x354037
   oval(room, coat, 0, 0.9, -0.64, 0.32, 0.47, 0.23)
   for (const s of [-1, 1]) {
     oval(room, coat, s * 0.16, 0.56, -0.52, 0.14, 0.13, 0.31)
     oval(room, coat, s * 0.16, 0.31, -0.27, 0.1, 0.29, 0.12)
   }
-  const face = new T.Group()
+  const { face, animate: animateFace } = createLyokhaHead()
   face.position.set(0, 1.4, -0.54)
   room.add(face)
-  const beard = 0x39251d
-  oval(face, skin, 0, 0.026, -0.036, 0.143, 0.193, 0.153)
-  oval(face, beard, 0, -0.061, -0.026, 0.144, 0.139, 0.149)
-  oval(face, beard, 0, -0.127, 0.053, 0.104, 0.082, 0.084)
-  const eyes: T.Group[] = []
-  for (const s of [-1, 1]) {
-    oval(face, skin, s * 0.141, 0.002, -0.04, 0.024, 0.044, 0.024)
-    oval(face, 0xa66850, s * 0.15, 0.004, -0.027, 0.011, 0.024, 0.014)
-    oval(face, skin, s * 0.059, -0.014, 0.078, 0.063, 0.054, 0.039)
-    oval(face, 0xb87e5b, s * 0.054, 0.038, 0.102, 0.044, 0.026, 0.014)
-    const eye = new T.Group()
-    eye.position.set(s * 0.055, 0.037, 0.113)
-    eye.rotation.y = s * 0.28
-    face.add(eye)
-    eyes.push(eye)
-    oval(eye, 0xe2d6c6, 0, 0, 0, 0.024, 0.009, 0.006)
-    oval(eye, 0x483225, -s * 0.003, 0, 0.005, 0.009, 0.009, 0.003)
-    oval(eye, 0x171311, -s * 0.003, 0, 0.008, 0.005, 0.006, 0.002)
-    oval(eye, white, -0.005, 0.003, 0.01, 0.002, 0.002, 0.001)
-    oval(face, beard, s * 0.055, 0.064, 0.111, 0.044, 0.009, 0.008).rotation.z = s * 0.1
-    oval(face, 0xbd8161, s * 0.016, -0.016, 0.134, 0.015, 0.013, 0.012)
-    oval(face, beard, s * 0.024, -0.047, 0.139, 0.034, 0.013, 0.012).rotation.z = -s * 0.23
-    oval(face, 0x29352f, s * 0.147, -0.185, -0.04, 0.073, 0.133, 0.16).rotation.z = -s * 0.52
-  }
-  oval(face, skin, 0, 0.018, 0.116, 0.018, 0.059, 0.02)
-  oval(face, skin, 0, -0.009, 0.136, 0.021, 0.022, 0.021)
-  oval(face, 0xa35849, 0, -0.066, 0.136, 0.04, 0.013, 0.007)
-  const mouth = oval(face, 0x311a16, 0, -0.063, 0.143, 0.035, 0.005, 0.005)
-  oval(face, hat, 0, 0.166, -0.05, 0.162, 0.133, 0.174)
-  cylinder(face, hat, 0, 0.119, -0.042, 0.17, 0.071)
-  for (let i = 0; i < 56; i++) {
-    const a = (i * Math.PI) / 28
-    oval(
-      face,
-      0x303036,
-      0.168 * Math.sin(a),
-      0.12,
-      0.168 * Math.cos(a) - 0.042,
-      0.006,
-      0.035,
-      0.006,
-    )
-  }
-  const hairs = new T.InstancedMesh(
-    new T.ConeGeometry(0.0025, 0.026, 4),
-    new T.MeshStandardMaterial({ color: 0x261c19 }),
-    420,
-  )
-  const strand = new T.Object3D()
-  for (let i = 0; i < 420; i++) {
-    const a = (Math.random() - 0.5) * 2.85,
-      b = Math.random() * 1.25
-    strand.position.set(
-      0.145 * Math.sin(a) * Math.cos(b),
-      -0.064 - 0.14 * Math.sin(b),
-      0.15 * Math.cos(a) * Math.cos(b) - 0.025,
-    )
-    strand.rotation.set(2.85, 0, Math.sin(a) * 0.5)
-    strand.updateMatrix()
-    hairs.setMatrixAt(i, strand.matrix)
-  }
-  face.add(hairs)
   box(room, 0x1e2724, 0, 1.02, -0.407, 0.025, 0.42, 0.015)
   box(room, 0x9c9885, 0, 1.02, -0.397, 0.006, 0.41, 0.008)
   for (let i = 0; i < 4; i++) oval(room, 0x414f43, 0, 0.86 + i * 0.093, -0.619, 0.301, 0.083, 0.207)
@@ -341,7 +286,10 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
     liquid.push(cylinder(room, 0xaacadd, a, 0.8, 0.2, 0.034, 0.001))
   }
   const stream = cylinder(room, 0xceeaff, 0, 1, 0.2, 0.004, 0.1)
-  const twinkle = decorate(outside, room, box, oval, cylinder)
+  const doorDecor = new T.Group()
+  hinge.add(doorDecor)
+  doorDecor.position.set(0.52, 0, -0.06)
+  const twinkle = decorate(outside, doorDecor, room, box, oval, cylinder)
   const voice = new Audio(voiceUrl)
   voice.preload = 'auto'
   let failed = false
@@ -360,9 +308,7 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
     fire.intensity = 1.5 + 0.18 * Math.sin(time * 11) + 0.09 * Math.sin(time * 19)
     face.rotation.y = 0.095 * Math.sin(time * 1.6)
     face.rotation.x = 0.06 + 0.09 * Math.sin(time * 1.8)
-    for (const eye of eyes)
-      eye.scale.y = 1 - 0.96 * Math.pow(Math.max(0, Math.cos(time * 1.9 + 1)), 160)
-    mouth.scale.y = time > 1.3 && time < 3.6 ? 0.009 + 0.006 * Math.sin(time * 29) : 0.003
+    animateFace(time, time > 1.3 && time < 3.6)
     const t = Math.max(0, (time - 1) / 1.35),
       i = Math.min(4, Math.floor(t)),
       phase = Math.min(1, t - i)
@@ -396,5 +342,5 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
           ? 'Талка · ' + Math.min(5, Math.floor(t + 0.22)) + ' / 5'
           : 'Квест пройден · Выход за спиной'
   }
-  return { room, start, animate, stop: () => voice.pause() }
+  return { room, start, animate, openDoor, stop: () => voice.pause() }
 }

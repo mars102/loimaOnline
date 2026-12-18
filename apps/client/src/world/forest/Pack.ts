@@ -1,3 +1,4 @@
+import { createLyokha } from '../../entities/Lyokha'
 import * as T from 'three'
 import { doorZ } from '../cabin/cabin'
 
@@ -58,27 +59,7 @@ function wolf() {
       legs.push(leg)
     }
   }
-  return { g, legs }
-}
-function helper() {
-  const man = new T.Group(),
-    coat = 0x485034
-  man.name = 'Лёха'
-  shape(man, coat, 0, 1, 0, 0.34, 0.5, 0.24)
-  shape(man, 0xd39872, 0, 1.59, 0, 0.18, 0.215, 0.178)
-  shape(man, 0x482f22, 0, 1.5, 0.085, 0.17, 0.158, 0.135)
-  shape(man, 0x292635, 0, 1.755, 0, 0.202, 0.13, 0.208)
-  for (const s of [-1, 1]) {
-    shape(man, 0x222531, s * 0.15, 0.42, 0, 0.119, 0.44, 0.134, 'box')
-    shape(man, 0x201c1a, s * 0.15, 0.1, 0.036, 0.13, 0.105, 0.184, 'box')
-    shape(man, 0x211718, s * 0.067, 1.63, 0.163, 0.022, 0.018, 0.02)
-    shape(man, coat, s * 0.238, 1.27, 0.23, 0.106, 0.12, 0.32)
-  }
-  shape(man, 0x23252b, 0, 1.33, 0.4, 0.15, 0.105, 0.41, 'box')
-  shape(man, 0x424730, 0.074, 1.17, 0.52, 0.14, 0.13, 0.13, 'box')
-  shape(man, 0x202129, 0, 1.34, 0.99, 0.05, 0.05, 0.38, 'box')
-  const flash = shape(man, 0xffc34f, 0, 1.34, 1.42, 0.12, 0.12, 0.23, 'glow')
-  return { man, flash }
+  return { g, legs, fall: -1, base: new T.Vector3(), push: new T.Vector3() }
 }
 function soundtrack() {
   let ctx: AudioContext | undefined,
@@ -154,9 +135,13 @@ export function createPack(
   scene: T.Scene,
   doorX: number,
   free: (x: number, z: number, r: number) => boolean,
+  openDoor?: (amount: number) => void,
+  blood?: (p: T.Vector3, d: T.Vector3, large: boolean) => void,
+  ground: (x: number, z: number) => number = () => 0,
 ) {
-  const wolves = Array.from({ length: 5 }, wolf)
-  const { man, flash } = helper()
+  const waveSizes = [3, 4, 5]
+  const wolves = Array.from({ length: waveSizes.reduce((sum, n) => sum + n, 0) }, wolf)
+  const { man, flash, pose } = createLyokha()
   scene.add(man, ...wolves.map((w) => w.g))
   const audio = soundtrack()
   let stage: 'idle' | 'waiting' | 'fight' | 'rescue' | 'saved' | 'won' = 'idle'
@@ -169,7 +154,7 @@ export function createPack(
   function frameRescue() {
     // Pick a clear sight line to the doorway before the camera cuts.
     let best = -Infinity
-    for (const angle of [0.58, -0.58, 0, 0.92, -0.92]) {
+    for (const angle of [0.35, 0, 0.62, -0.17]) {
       const x = doorX + 4.8 * Math.sin(angle),
         z = doorZ + 4.8 * Math.cos(angle)
       let score = 5
@@ -189,11 +174,46 @@ export function createPack(
       }
     }
   }
-  const living = () => wolves.filter((w) => w.g.visible)
+  const living = () => wolves.filter((w) => w.g.visible && w.fall < 0)
+  function down(w: (typeof wolves)[number], point: T.Vector3, direction: T.Vector3) {
+    w.base.copy(w.g.position)
+    w.push.copy(direction).multiplyScalar(0.39)
+    w.fall = 0
+    w.g.userData.dead = true
+    for (const m of w.g.children)
+      if (m instanceof T.Mesh && m.material instanceof T.MeshBasicMaterial) m.visible = false
+    blood?.(point, direction, true)
+  }
+  function falls(dt: number) {
+    for (const w of wolves) {
+      if (w.fall < 0 || w.fall >= 0.64) continue
+      w.fall += dt
+      const t = T.MathUtils.smoothstep(w.fall, 0, 0.64)
+      const g = w.g
+      const angle = t * 1.52
+      const kick = Math.sin(Math.min(1, w.fall / 0.28) * Math.PI)
+      g.rotation.z = angle
+      g.rotation.x = -kick * 0.25
+      g.position.copy(w.base).addScaledVector(w.push, Math.min(1, t * 3))
+      // Pivot on the torso so the feet leave the snow as the wolf rolls.
+      g.position.x += Math.cos(g.rotation.y) * 0.65 * Math.sin(angle)
+      g.position.z -= Math.sin(g.rotation.y) * 0.65 * Math.sin(angle)
+      g.position.y =
+        T.MathUtils.lerp(w.base.y, ground(g.position.x, g.position.z) + 0.31, t) + 0.085 * kick
+      for (const leg of w.legs) leg.rotation.x *= 1 - t
+    }
+  }
   function reset() {
     audio.stop()
     man.visible = false
-    for (const w of wolves) w.g.visible = false
+    openDoor?.(0)
+    for (const w of wolves) {
+      w.g.visible = false
+      w.g.userData.dead = false
+      w.g.rotation.set(0, 0, 0, 'YXZ')
+      w.fall = -1
+      for (const m of w.g.children) m.visible = true
+    }
     stage = 'idle'
     hp = 100
     wave = time = bite = 0
@@ -203,8 +223,9 @@ export function createPack(
     wave++
     stage = 'fight'
     const offset = Math.random() * Math.PI * 2
-    for (let i = 0; i < wave + 2; i++) {
-      const w = wolves[i]
+    const first = waveSizes.slice(0, wave - 1).reduce((sum, n) => sum + n, 0)
+    for (let i = 0; i < waveSizes[wave - 1]; i++) {
+      const w = wolves[first + i]
       for (let j = 0; j < 90; j++) {
         const a = offset + i * 2.4 + j * 0.38,
           d = 13 + i * 1.7 - j * 0.08
@@ -219,6 +240,7 @@ export function createPack(
   }
   function update(p: T.Vector3, dt: number) {
     time += dt
+    falls(dt)
     if (stage === 'waiting' || stage === 'fight') audio.tick()
     if (stage === 'waiting' && time > 3) spawn(p)
     if (stage === 'fight') {
@@ -226,7 +248,7 @@ export function createPack(
       const pack = living()
       if (!pack.length) {
         time = 0
-        stage = wave === 3 ? 'won' : 'waiting'
+        stage = wave === waveSizes.length ? 'won' : 'waiting'
         if (stage === 'won') audio.stop()
         hp = Math.min(100, hp + 25)
         return
@@ -270,24 +292,33 @@ export function createPack(
             frameRescue()
             man.visible = true
             flash.visible = false
-            man.position.set(doorX, 0, doorZ + 0.1)
+            man.rotation.y = 0
+            man.position.set(doorX, 0, doorZ - 0.43)
             break
           }
         }
       }
     }
     if (stage === 'rescue') {
-      man.position.z = doorZ + 0.12 + Math.min(time, 1.3) * 1.12
+      openDoor?.(T.MathUtils.smoothstep(time, 0, 0.46) - T.MathUtils.smoothstep(time, 1.18, 1.74))
+      const walk = T.MathUtils.clamp((time - 0.26) / 1.13, 0, 1)
+      man.position.z = doorZ - 0.43 + walk * 2.08
+      man.position.y = 0.12 * (1 - T.MathUtils.smoothstep(walk, 0.42, 0.8))
       const targets = living()
       const target = targets[0]?.g
-      if (target) man.lookAt(target.position.x, 0, target.position.z)
+      if (target && time > 1.22) man.lookAt(target.position.x, 0, target.position.z)
       flash.visible = time < burst - 0.04
       if (time > 1.3 && target && time > burst) {
         burst = time + 0.105
         flash.visible = true
         audio.burst()
-        if (time > 1.85 + (wave + 2 - targets.length) * 0.32) target.visible = false
+        if (time > 1.85 + (waveSizes[wave - 1] - targets.length) * 0.32) {
+          const impact = target.position.clone()
+          impact.y += 0.83
+          down(targets[0], impact, impact.clone().sub(man.position).normalize())
+        }
       }
+      pose(time, walk < 1 ? 1 : 0, false)
       if (!target && time > 3) {
         man.lookAt(p.x, 0, p.z)
         stage = 'saved'
@@ -305,8 +336,34 @@ export function createPack(
         }
       }
     }
+    if (stage === 'saved' && man.visible) {
+      flash.visible = false
+      if (time < 2.6) {
+        const dist = Math.hypot(rescueView.x - doorX, rescueView.z - man.position.z)
+        const close = 1.27
+        rescueView.x = doorX + ((rescueView.x - doorX) * close) / dist
+        rescueView.z = man.position.z + ((rescueView.z - man.position.z) * close) / dist
+        rescueView.y = 1.64
+        man.lookAt(rescueView.x, 0, rescueView.z)
+        pose(time, 0, true)
+      } else {
+        const t = time - 2.6
+        openDoor?.(T.MathUtils.smoothstep(t, 0, 0.45) - T.MathUtils.smoothstep(t, 1.56, 2.02))
+        man.rotation.y = Math.PI
+        man.position.z = doorZ + 1.65 - 2.12 * T.MathUtils.clamp((t - 0.34) / 1.22, 0, 1)
+        pose(t, 1, false)
+        if (t > 2.02) man.visible = false
+      }
+    }
   }
   return {
+    dismiss() {
+      man.visible = false
+      openDoor?.(0)
+    },
+    get speaking() {
+      return stage === 'saved' && time < 2.6
+    },
     reset,
     update,
     start() {
@@ -333,10 +390,10 @@ export function createPack(
     get targets() {
       return living().map((w) => w.g)
     },
-    hit(obj: T.Object3D) {
+    hit(obj: T.Object3D, point?: T.Vector3, direction?: T.Vector3) {
       const victim = living().find((w) => w.g.getObjectById(obj.id))
       if (!victim) return false
-      victim.g.visible = false
+      down(victim, point ?? victim.g.position, direction ?? new T.Vector3())
       return true
     },
     hint(p: T.Vector3, yaw: number) {

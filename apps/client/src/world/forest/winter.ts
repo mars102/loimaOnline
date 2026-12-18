@@ -1,3 +1,4 @@
+import { snowSurface } from './Impacts'
 import { clearing } from '../cabin/cabin'
 import * as T from 'three'
 
@@ -204,7 +205,7 @@ export function winter(
   )
   snow.frustumCulled = false
   scene.add(snow)
-  return (p: T.Vector3, dt: number) => {
+  function update(p: T.Vector3, dt: number) {
     for (let i = 0; i < flakes.length; i++) {
       const center = i % 3 === 0 ? p.x : i % 3 === 1 ? p.y : p.z
       flakes[i] += dt * (i % 3 === 1 ? -1.35 : 0.23)
@@ -212,4 +213,5 @@ export function winter(
     }
     geometry.attributes.position.needsUpdate = true
   }
+  return { update, ground: snowSurface(positions) }
 }

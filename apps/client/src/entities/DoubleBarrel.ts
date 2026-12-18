@@ -1,3 +1,4 @@
+import type { ShotgunCue } from '../systems/ShotgunAudio'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
@@ -20,7 +21,15 @@ function walnut() {
   return new T.MeshStandardMaterial({ map, roughness: 0.43 })
 }
 
-export function doubleBarrel(scene: T.Scene, click: (frequency: number) => void) {
+// Start movement sounds before contact so their peaks land on the animation.
+const reloadCues: readonly [number, ShotgunCue, number, boolean?][] = [
+  [0.143, 'unlock', 0.08],
+  [0.566, 'eject', 0],
+  [1.204, 'seatLeft', -0.12],
+  [1.424, 'seatRight', 0.12, true],
+  [1.806, 'lock', 0.06],
+]
+export function doubleBarrel(scene: T.Scene, click: (cue: ShotgunCue, pan: number) => void) {
   const rig = new T.Group(),
     body = new T.Group(),
     hinge = new T.Group()
@@ -292,10 +301,12 @@ export function doubleBarrel(scene: T.Scene, click: (frequency: number) => void)
     ammo--
     flash.position.x = ammo === 1 ? -0.023 : 0.023
     recoil = 1
-    if (!ammo) {
-      reloading = true
-      elapsed = 0
-    }
+  }
+  function reload() {
+    if (reloading || ammo === 2) return
+    reloading = true
+    elapsed = 0
+    aim = false
   }
   function update(camera: T.PerspectiveCamera, dt: number) {
     rig.visible = true
@@ -307,14 +318,9 @@ export function doubleBarrel(scene: T.Scene, click: (frequency: number) => void)
     if (reloading) {
       const before = elapsed
       elapsed += dt
-      for (const [at, hz] of [
-        [0.33, 710],
-        [0.65, 1370],
-        [1.37, 960],
-        [1.49, 1060],
-        [1.88, 430],
-      ]) {
-        if (before < at && elapsed >= at) click(hz)
+      for (const [at, cue, pan, second] of reloadCues) {
+        if (second && ammo === 1) continue
+        if (before < at && elapsed >= at) click(cue, pan)
       }
       if (elapsed >= 2.16) {
         ammo = 2
@@ -350,6 +356,7 @@ export function doubleBarrel(scene: T.Scene, click: (frequency: number) => void)
     for (const { shell, side } of cartridges) {
       shell.rotation.set(0, 0, 0)
       shell.position.set(side * 0.023, 0.028, 0)
+      if (ammo === 1 && side > 0) continue
       if (t >= 0.61 && t < 1) {
         const flight = t - 0.61
         shell.position.x += side * flight * 0.41
@@ -372,6 +379,7 @@ export function doubleBarrel(scene: T.Scene, click: (frequency: number) => void)
   return {
     reset,
     shoot,
+    reload,
     update,
     get ammo() {
       return ammo
@@ -384,6 +392,8 @@ export function doubleBarrel(scene: T.Scene, click: (frequency: number) => void)
       aim = value
     },
     hide() {
+      reloading = false
+      elapsed = 0
       aim = false
       sight = 0
       rig.visible = false

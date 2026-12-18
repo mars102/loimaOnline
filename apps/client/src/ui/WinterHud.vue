@@ -8,8 +8,8 @@ watch(
   (open) => (open ? bag.value?.showModal() : bag.value?.close()),
 )
 defineEmits<{
-  bag: [action: 'close' | 'build' | 'eat' | 'equip']
-  weapon: [action: 'drop' | 'pocket']
+  bag: [action: 'close' | 'build' | 'eat' | 'gun' | 'axe']
+  weapon: [action: 'drop' | 'pocket' | 'gun' | 'axe' | 'reload']
   fire: []
   aim: [value: boolean]
   hunt: []
@@ -22,11 +22,18 @@ defineEmits<{
   <div id="winter">
     <strong>{{ session.shooting ? 'Двустволка · ЛКМ или пробел' : 'Зимний лес' }}</strong>
     <span id="rideHint">{{ session.hint }}</span>
-    <div v-if="session.carrying" class="gear">
-      <button @click="$emit('weapon', 'pocket')">
-        {{ session.shooting ? 'H · Убрать' : 'H · Достать' }}
+    <div v-if="session.canEquip && (session.hasGun || session.axe)" class="gear">
+      <button
+        v-if="session.hasGun"
+        :aria-pressed="session.shooting"
+        @click="$emit('weapon', 'gun')"
+      >
+        1 · Ружьё
       </button>
-      <button @click="$emit('weapon', 'drop')">G · Бросить</button>
+      <button v-if="session.axe" :aria-pressed="session.holdingAxe" @click="$emit('weapon', 'axe')">
+        2 · Топор
+      </button>
+      <button v-if="session.shooting" @click="$emit('weapon', 'drop')">G · Бросить</button>
     </div>
     <button v-if="session.huntLabel" id="hunt" @click="$emit('hunt')">
       {{ session.huntLabel }}
@@ -40,10 +47,17 @@ defineEmits<{
       <button id="leaveForest" @click="$emit('leave')">Q · В село</button>
     </div>
   </div>
-  <div v-if="session.shooting" class="ammo" role="status">
+  <button
+    v-if="session.shooting"
+    id="reload"
+    class="ammo"
+    :class="{ empty: !session.ammo }"
+    :disabled="session.reloading || session.ammo === 2"
+    @click="$emit('weapon', 'reload')"
+  >
     <i v-for="i in 2" :key="i" :class="{ loaded: i <= session.ammo }"></i>
-    {{ session.reloading ? 'Перезарядка…' : session.ammo + ' / 2' }}
-  </div>
+    {{ session.reloading ? 'Заряжаю…' : session.ammo === 2 ? '2 / 2' : 'R · Зарядить' }}
+  </button>
   <button
     v-if="session.shooting"
     id="aim"
@@ -57,24 +71,62 @@ defineEmits<{
   </button>
   <div class="trophy" role="status" v-if="session.celebrating">★ Охотник Лоймы</div>
   <dialog ref="bag" class="backpack" @cancel.prevent="$emit('bag', 'close')">
-    <h2>Рюкзак</h2>
-    <strong>Здоровье · {{ session.health }} / 100</strong>
+    <div class="baghead">
+      <b>СНАРЯЖЕНИЕ</b><span>♥ {{ session.health }} / 100</span>
+    </div>
+    <div class="slots">
+      <button
+        :disabled="!session.hasGun || !session.canEquip"
+        :aria-pressed="session.shooting"
+        @click="$emit('bag', 'gun')"
+      >
+        <small>1 · Основное</small>
+        <svg viewBox="0 0 160 66" aria-hidden="true">
+          <g transform="rotate(-16 80 33)">
+            <path fill="#99633c" d="M9 34L42 25H64L62 36L41 37L10 51Z" />
+            <path fill="#a2aaa8" d="M55 22H152V29H55Z" />
+            <path fill="#505858" d="M62 27H152V31H62Z" />
+            <path fill="#c98547" d="M74 30H116L110 37H74Z" />
+            <path fill="#777e7a" d="M49 24H75V37H49Z" />
+            <circle cx="66" cy="19" r="6" fill="none" stroke="#adad9f" stroke-width="3" />
+          </g>
+        </svg>
+        {{ session.hasGun ? 'Двустволка' : 'Пусто'
+        }}<small>{{
+          session.shooting ? 'В руках' : session.hasGun ? session.ammo + ' / 2' : 'Не экипировано'
+        }}</small>
+      </button>
+      <button
+        :disabled="!session.axe || !session.canEquip"
+        :aria-pressed="session.holdingAxe"
+        @click="$emit('bag', 'axe')"
+      >
+        <small>2 · Вспомогательное</small>
+        <svg viewBox="0 0 160 66" aria-hidden="true">
+          <path d="M33 59L110 13" stroke="#bd8249" stroke-width="9" />
+          <path d="M33 59L52 48" stroke="#a34026" stroke-width="10" />
+          <path fill="#808b91" d="M84 9L97 3L109 17L136 23L111 47L99 24Z" />
+          <path fill="#d9e3e1" d="M111 47L136 23L141 27L115 53Z" />
+        </svg>
+        {{ session.axe ? 'Топор' : 'Пусто'
+        }}<small>{{ session.holdingAxe ? 'В руках' : session.axe ? 'На поясе' : 'У будки' }}</small>
+      </button>
+    </div>
+    <div class="baghead"><b>РЮКЗАК</b><span> I · Закрыть</span></div>
     <ul>
       <li v-for="item in session.supplies" :key="item">{{ item }}</li>
       <li>Дрова × {{ session.wood }}</li>
+      <li v-for="i in 5 - session.supplies.length" :key="i"></li>
     </ul>
     <button v-if="session.food" :disabled="session.health >= 100" @click="$emit('bag', 'eat')">
       Съесть консервы · +40
-    </button>
-    <button v-if="session.carrying" @click="$emit('bag', 'equip')">
-      {{ session.shooting ? 'Убрать ружьё' : 'Достать ружьё' }}
     </button>
     <p>
       {{
         !session.axe
           ? 'Топор в чурке справа от будки.'
           : session.wood < 3
-            ? 'Подойди к дереву и нажми E. Каждое дерево даёт одно полено.'
+            ? 'Возьми топор в руки и нажми E у дерева.'
             : session.canBuild
               ? 'Костёр появится перед тобой.'
               : 'Костёр можно развести на улице пешком вне боя.'
@@ -88,12 +140,14 @@ defineEmits<{
 </template>
 <style scoped>
 .backpack {
-  width: min(92vw, 400px);
-  background: #142b36f7;
+  width: min(96vw, 540px);
+  max-height: 92dvh;
+  overflow: auto;
+  background: #181d1bf7;
   color: #fff;
   border: 1px solid #fff3;
   border-radius: 20px;
-  padding: 22px;
+  padding: 16px;
   line-height: 1.45;
 }
 .backpack::backdrop {
@@ -101,18 +155,21 @@ defineEmits<{
 }
 .backpack ul {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   list-style: none;
   padding: 0;
 }
 .backpack li {
-  background: #ffffff14;
+  min-height: 50px;
+  border: 1px solid #625e51;
+  font-size: 13px;
+  background: #ffffff09;
   padding: 10px;
   border-radius: 8px;
 }
 .backpack button {
-  background: #cef18d;
+  background: #e0c68e;
   color: #14251e;
   margin: 4px;
   padding: 12px;
@@ -128,5 +185,88 @@ defineEmits<{
 }
 #rideHint {
   white-space: normal;
+}
+#reload {
+  pointer-events: auto;
+  min-height: 44px;
+  z-index: 4;
+  touch-action: manipulation;
+}
+#reload.empty {
+  background: #a13b21;
+  color: white;
+}
+.baghead,
+.slots {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.baghead {
+  color: #d7c592;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+.slots {
+  margin: 12px 0 20px;
+}
+.slots button {
+  margin: 0;
+  flex: 1;
+  background: repeating-linear-gradient(90deg, #ffffff06 0 1px, transparent 1px 32px), #252b28;
+  color: #eee;
+  border: 1px solid #666455;
+  padding: 8px;
+}
+.slots svg {
+  display: block;
+  width: 100%;
+  height: 68px;
+}
+.slots small {
+  display: block;
+  font-size: 11px;
+  color: #dfcd9f;
+}
+.slots button[aria-pressed='true'],
+#winter .gear button[aria-pressed='true'] {
+  border-color: #d3d696;
+  background: #495c36;
+  color: white;
+}
+.backpack button:disabled svg {
+  visibility: hidden;
+}
+.backpack p {
+  font-size: 14px;
+}
+#winter .gear {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#winter .gear button {
+  padding: 9px 7px;
+}
+@media (max-width: 550px) {
+  #reload {
+    bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 550px) {
+  #reload {
+    padding: 7px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #aim {
+    right: 12px;
+    bottom: calc(118px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 359px) {
+  #reload {
+    bottom: calc(172px + env(safe-area-inset-bottom));
+  }
 }
 </style>

@@ -129,6 +129,7 @@ let forest: ReturnType<typeof createForest>,
   inForest = false
 function setForest(enabled: boolean) {
   inForest = enabled
+  document.body.classList.remove('rescue')
   document.body.classList.toggle('forest', enabled)
   keys.clear()
   redraw = true
@@ -144,6 +145,7 @@ function setForest(enabled: boolean) {
     session.huntLabel = ''
     aim(false)
     forest.stop()
+    session.canEquip = session.holdingAxe = false
     session.shooting = false
     session.carrying = session.celebrating = false
     document.body.classList.remove('shooting')
@@ -155,6 +157,9 @@ function updateForest(f: number, r: number, dt: number) {
   const state = forest.update(camera, yaw, pitch, f, r, dt, keys.delete('KeyE'))
   session.wood = forest.wood
   session.axe = forest.axe
+  session.hasGun = forest.hasGun
+  session.holdingAxe = forest.holdingAxe
+  session.canEquip = forest.canEquip
   session.canBuild = !state.riding && !forest.indoors && !forest.battle && forest.wood >= 3
   session.health = forest.health
   session.food = hunt.cannedFood
@@ -162,8 +167,6 @@ function updateForest(f: number, r: number, dt: number) {
     session.supplies = [
       hunt.inventory === 'call' ? 'Манок' : hunt.inventory === 'bottle' ? 'Водка «Талка»' : '',
       hunt.cannedFood ? 'Консервы × ' + hunt.cannedFood : '',
-      forest.hasGun ? 'Двустволка' : '',
-      forest.axe ? 'Топор' : '',
     ].filter(Boolean)
 
   session.huntLabel = forest.huntLabel
@@ -174,6 +177,7 @@ function updateForest(f: number, r: number, dt: number) {
   session.achievement = forest.achievement
   session.ammo = forest.ammo
   session.reloading = forest.reloading
+  document.body.classList.toggle('rescue', forest.rescuing)
   document.body.classList.toggle('shooting', forest.shooting)
   document.body.classList.toggle('indoors', forest.indoors)
   yaw = state.yaw
@@ -185,12 +189,12 @@ function updateForest(f: number, r: number, dt: number) {
   session.hint = hint
 }
 // Keep audio playback in the original click/keyboard activation.
-export function backpack(action: 'close' | 'build' | 'eat' | 'equip' = 'close') {
+export function backpack(action: 'close' | 'build' | 'eat' | 'gun' | 'axe' = 'close') {
   if (!inForest) return
   if (session.bag) {
     session.bag = false
     if (action === 'eat') forest.eat()
-    if (action === 'equip' && forest.carrying) forest.pocket()
+    if (action === 'gun' || action === 'axe') forest.equip(action)
     if (action === 'build' && session.canBuild) forest.build(camera, yaw)
     start()
     updateForest(0, 0, 0)
@@ -211,15 +215,21 @@ export function interact() {
   redraw = true
 }
 
-export function weapon(action: 'pocket' | 'drop') {
-  if (!active || !inForest || !forest.carrying) return
-  if (action === 'drop') forest.drop(camera)
+export function weapon(action: 'pocket' | 'drop' | 'gun' | 'axe' | 'reload') {
+  if (!active || !inForest || !forest.canEquip) return
+  if (action === 'reload') {
+    if (!forest.shooting || forest.ammo === 2) return
+    aim(false)
+    forest.reload()
+  } else if (action === 'gun' || action === 'axe') forest.equip(action)
+  else if (action === 'drop' && forest.hasGun) forest.drop(camera)
+  else if (action === 'drop') return
   else forest.pocket()
   updateForest(0, 0, 0)
   redraw = true
 }
 export function aim(value: boolean) {
-  if (value && (!active || !session.shooting)) return
+  if (value && (!active || session.reloading || !session.shooting)) return
   session.aiming = value
   forest?.aim(value)
 }
@@ -339,6 +349,10 @@ document.addEventListener('keydown', (e) => {
     active = true
     if (e.code === 'KeyF') {
       if (!e.repeat) huntAction()
+      return
+    }
+    if (inForest && ['Digit1', 'Digit2', 'KeyR'].includes(e.code)) {
+      if (!e.repeat) weapon(e.code === 'KeyR' ? 'reload' : e.code === 'Digit1' ? 'gun' : 'axe')
       return
     }
     if (inForest && (e.code === 'KeyH' || e.code === 'KeyG')) {
@@ -515,6 +529,7 @@ function frame(now: number) {
         forest.indoors ||
         forest.shooting ||
         forest.battle ||
+        forest.rescuing ||
         forest.burning ||
         forest.campfire)) ||
     redraw ||

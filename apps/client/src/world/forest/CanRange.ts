@@ -1,22 +1,13 @@
+import { shotgunAudio, type ShotgunCue } from '../../systems/ShotgunAudio'
 import { createStag } from '../../entities/Stag'
 import { doubleBarrel } from '../../entities/DoubleBarrel'
 import * as T from 'three'
 
 function sound() {
   let context: AudioContext | undefined
-  function click(hz: number) {
-    if (!context) return
-    const t = context.currentTime,
-      tone = context.createOscillator(),
-      gain = context.createGain()
-    tone.type = 'triangle'
-    tone.frequency.setValueAtTime(hz, t)
-    tone.frequency.exponentialRampToValueAtTime(hz * 0.31, t + 0.064)
-    gain.gain.setValueAtTime(0.26, t)
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.077)
-    tone.connect(gain).connect(context.destination)
-    tone.start(t)
-    tone.stop(t + 0.08)
+  const mechanical = shotgunAudio()
+  function click(cue: ShotgunCue, pan = 0) {
+    if (context) mechanical.play(context, cue, pan)
   }
   let report: AudioBuffer | undefined
   function play(hit: boolean) {
@@ -24,6 +15,7 @@ function sound() {
     context ??= new AudioContext()
     const ctx = context
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    void mechanical.decode(ctx)
     if (!report) {
       report = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.85), ctx.sampleRate)
       for (let channel = 0; channel < 2; channel++) {
@@ -38,7 +30,14 @@ function sound() {
           const attack = noise * 1.65 * Math.exp(-t * 142) + mid * 1.34 * Math.exp(-t * 29)
           const thump =
             Math.sin(6.283 * (53 * t + 2.7 * (1 - Math.exp(-t * 48)))) * 0.69 * Math.exp(-t * 18)
-          data[i] = 0.64 * Math.tanh(attack + thump + low * 1.8 * Math.exp(-t * 3.4))
+          data[i] =
+            0.82 *
+            Math.tanh(
+              attack * 1.45 +
+                thump +
+                low * 2.4 * Math.exp(-t * 5.2) +
+                mid * 0.84 * Math.exp(-t * 13),
+            )
         }
         // Reflections decay at different rates on each side of the clearing.
         for (const [delay, gain] of [
@@ -234,9 +233,14 @@ export function createRange(scene: T.Scene, x: number, z: number) {
   function fire(
     camera: T.PerspectiveCamera,
     blocked: (ray: T.Raycaster, distance: number) => boolean,
-    onKill: () => void,
+    onKill: (point: T.Vector3, direction: T.Vector3) => void,
   ) {
     if (mode !== 'hands' || !gun.visible || gun.reloading || cooldown > 0) return
+    if (!gun.ammo) {
+      click('dry')
+      cooldown = 0.25
+      return
+    }
     cooldown = 0.48
     camera.updateMatrixWorld()
     clearing.updateMatrixWorld(true)
@@ -255,7 +259,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       if (hits === cans.length) refresh = 4
     } else if (target) {
       deer.fall()
-      onKill()
+      onKill(first.point, ray.ray.direction)
       notice = 5
       earned = true
       try {
@@ -296,6 +300,9 @@ export function createRange(scene: T.Scene, x: number, z: number) {
     reset,
     fire,
     tick,
+    reload() {
+      if (mode === 'hands') gun.reload()
+    },
     aim: gun.aim,
     summon: deer.summon,
     get summoned() {

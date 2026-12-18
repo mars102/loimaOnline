@@ -101,7 +101,13 @@ it('carries one gun, hits cans, reloads and awards the stag achievement', () => 
     forest.fire(camera)
     forest.fire(camera)
     const result = tick(yaw, pitch)
-    if (i % 2 === 0 && i < 6) {
+    if (i % 2 === 0) {
+      expect(forest.reloading).toBe(false)
+      tick(yaw, pitch)
+      forest.fire(camera)
+      expect(forest.ammo).toBe(0)
+      forest.reload()
+      tick(yaw, pitch)
       expect(forest.reloading).toBe(true)
       expect(forest.ammo).toBe(0)
       forest.fire(camera)
@@ -167,7 +173,12 @@ it('carries one gun, hits cans, reloads and awards the stag achievement', () => 
   wolves[0].position.z -= 2
   camera.lookAt(wolves[0].position.x, 1, wolves[0].position.z)
   forest.fire(camera)
-  expect(wolves[0].visible).toBe(false)
+  expect(wolves[0].visible).toBe(true)
+  expect(wolves[0].userData.dead).toBe(true)
+  tick(0, 0)
+  tick(0, 0)
+  expect(wolves[0].rotation.z).toBeGreaterThan(1.4)
+  expect(forest.scene.getObjectByName('Blood on snow')?.visible).toBe(true)
   expect(storage.get('loima.achievement.stag')).toBe('1')
   expect(createForest(false, 'test.wav').achievement).toBe(true)
 })
@@ -184,6 +195,9 @@ it('ends after three waves or sends Лёха to rescue the player', () => {
     pack.update(p, 0.05)
   }
   expect(pack.active).toBe(false)
+  expect(
+    scene.children.filter((o) => o.name === 'Wolf' && o.visible && o.userData.dead),
+  ).toHaveLength(12)
   expect(pack.hint(p, 0)).toContain('отбиты')
   pack.reset()
   pack.start()
@@ -192,7 +206,14 @@ it('ends after three waves or sends Лёха to rescue the player', () => {
   expect(scene.getObjectByName('Лёха')?.visible).toBe(true)
   for (let i = 0; i < 100; i++) pack.update(p, 0.05)
   expect(pack.targets).toHaveLength(0)
+  expect(
+    scene.children.filter((o) => o.name === 'Wolf' && o.visible && o.userData.dead),
+  ).toHaveLength(3)
   expect(pack.hint(p, 0)).toContain('устал')
+  expect(pack.speaking).toBe(true)
+  expect(scene.getObjectByName('Лёха')?.getObjectByName('Лицо Лёхи')).toBeDefined()
+  for (let i = 0; i < 100; i++) pack.update(p, 0.05)
+  expect(scene.getObjectByName('Лёха')?.visible).toBe(false)
 })
 it('uses one log per tree and three per campfire, disables the damaged bike', () => {
   const scene = new Scene(),
@@ -201,7 +222,7 @@ it('uses one log per tree and three per campfire, disables the damaged bike', ()
     scene,
     bike,
     0,
-    [4, 8, 12].map((x) => ({ x, z: 10, size: 1 })),
+    [4, 8, 12, 16, 20, 24].map((x) => ({ x, z: 10, size: 1 })),
     () => true,
   )
   const p = new Vector3(3, 1.69, -80)
@@ -217,6 +238,14 @@ it('uses one log per tree and three per campfire, disables the damaged bike', ()
   expect(camp.build(p, 0)).toBe(true)
   expect(camp.wood).toBe(0)
   expect(camp.campfire).toBe(true)
+  for (const x of [16, 20, 24]) {
+    p.set(x, 1.69, 11)
+    expect(camp.interact(p)).toBe(true)
+  }
+  expect(camp.build(new Vector3(12, 1.69, 11), 0)).toBe(false)
+  expect(camp.wood).toBe(3)
+  expect(camp.build(p, 0)).toBe(true)
+  expect(camp.count).toBe(2)
   camp.hitBike(p)
   expect(camp.broken).toBe(true)
   expect(camp.burning).toBe(false)
