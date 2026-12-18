@@ -249,7 +249,15 @@ function updateForest(f,r,dt){
   if($('mount').textContent!==label)$('mount').textContent=label;
   if($('rideHint').textContent!==hint)$('rideHint').textContent=hint;
 }
-$('mount').onclick=()=>keys.add('KeyE');
+// Keep audio playback in the original click/keyboard activation.
+function interact(){
+  if(!active || !inForest)return;
+  keys.add('KeyE');
+  updateForest(0,0,0);
+  redraw=true;
+}
+$('mount').onclick=interact;
+$('replay').onclick=()=>forest.replay();
 $('leaveForest').onclick=()=>setForest(false);
 function stopView(){
   camera.position.copy(hall.localToWorld(new T.Vector3(-10.1,1.69,25)));
@@ -287,7 +295,7 @@ $('info').onclick=()=>{active=false;keys.clear();document.exitPointerLock?.();$(
 $('close').onclick=()=>{ $('about').classList.add('hidden'); if(started)active=true;else $('intro').classList.remove('hidden'); };
 $('reset').onclick=()=>{spawn();if(started)active=true;};$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
 const motion=setupControls(keys);
-document.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Escape'){keys.clear();}if(e.code==='KeyM')$('mapToggle').click();if(started&&$('about').classList.contains('hidden')){active=true;if(!e.repeat)keys.add(e.code);}});
+document.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Escape'){keys.clear();}if(e.code==='KeyM')$('mapToggle').click();if(started&&$('about').classList.contains('hidden')){active=true;if(e.code==='KeyE' && inForest){if(!e.repeat)interact();return;}if(!e.repeat)keys.add(e.code);}});
 document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
 function look(dx,dy){const sensitivity=compact.matches ? .005 : .0023;yaw-=dx*sensitivity;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy*sensitivity));}
 document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement&&active)look(e.movementX,e.movementY);});

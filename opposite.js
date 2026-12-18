@@ -99,6 +99,34 @@ export function opposite({scene,box,mesh,mat,flat,buildings,obstacles,dirt,concr
   const teal=flat('#1c9fae'),lining=mat('#aeb5b4','roof',1);
   const sx=-10.1,sz=17.45;
   add(3.72,.085,1.97,sx,.045,sz,concrete);
+  const beacon=new T.MeshBasicMaterial({color:0xbaff57,side:T.DoubleSide});
+  const ring=new T.Mesh(new T.RingGeometry(.59,.68,64),beacon);
+  ring.rotation.x=-Math.PI/2;
+  ring.position.set(sx,.103,sz);
+  g.add(ring);
+  const marker=surface('#163d36',c=>{
+    c.fillStyle='#bcff69';
+    c.fillRect(0,0,512,512);
+    c.fillStyle='#14332b';
+    c.fillRect(6,16,500,480);
+    c.textAlign='center';
+    c.fillStyle='#bcff69';
+    c.font='bold 54px Arial';
+    c.save();c.scale(1,3);c.fillText('ЗИМНИЙ ЛЕС',256,80);c.restore();
+    c.font='bold 37px Arial';
+    c.scale(1,3);c.fillText('Войди в круг',256,137);
+  });
+  const signpost=new T.Mesh(new T.PlaneGeometry(2.25,.68),new T.MeshBasicMaterial({map:marker.map}));
+  signpost.position.set(sx,1.62,sz-.79);
+  g.add(signpost);
+  for(let i=0;i<2;i++){
+    for(const side of [-1,1]){
+      const arm=new T.Mesh(new T.BoxGeometry(.4,.065,.045),beacon);
+      arm.position.set(sx+side*.155,.54+i*.25,sz);
+      arm.rotation.z=side*.65;
+      g.add(arm);
+    }
+  }
   for(const side of [-1,1]){
     const x=sx+side*1.75;
     add(.06,1.53,1.67,x,1.32,sz,lining);

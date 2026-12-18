@@ -117,12 +117,23 @@ export function createForest(software){
   function update(camera,yaw,pitch,f,r,dt,action){
     const p=camera.position,b=bike.position;
     const distance=Math.hypot(p.x-doorX,p.z-doorZ);
+    if(inside){
+      const step=dt*2/Math.max(1,Math.hypot(f,r));
+      const x=T.MathUtils.clamp(p.x+step*(Math.cos(yaw)*r-Math.sin(yaw)*f),-2.46,2.46);
+      const z=T.MathUtils.clamp(p.z-step*(Math.cos(yaw)*f+Math.sin(yaw)*r),-1.76,2.94);
+      const clear=(x,z)=> (Math.abs(x)>1.21 || z>.85) &&
+        Math.hypot(x-1.43,z+1.16)>.84 && Math.hypot(x+1.68,z+1.47)>.7;
+      if(clear(x,p.z))p.x=x;
+      if(clear(p.x,z))p.z=z;
+      if(Math.abs(p.x)<.49 && p.z>2.8)action=true;
+    }
     if(action && inside){
       stop();
       p.copy(parked);
       yaw=Math.PI;
       pitch=-.16;
-      action=false;
+      camera.rotation.set(pitch,yaw,0,'YXZ');
+      return {yaw,pitch,near:true,label:'E · Войти',hint:'Лесная будка'};
     }else if(action && !riding && distance<2.2 && p.z>doorZ){
       inside=true;
       parked.copy(p);
@@ -180,5 +191,5 @@ export function createForest(software){
       atDoor?'Лесная будка':Math.hypot(p.x-doorX,p.z-doorZ)<9?'Подойди к белой двери':null;
     return {yaw,pitch,riding,near:atDoor||Math.hypot(p.x-b.x,p.z-b.z)<3.3,label:atDoor?'E · Войти':null,hint};
   }
-  return {get indoors(){return inside},get scene(){return inside?cabin.room:scene},reset,update,stop};
+  return {get indoors(){return inside},get scene(){return inside?cabin.room:scene},reset,update,stop,replay:cabin.start};
 }
