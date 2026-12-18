@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { onMounted, shallowRef } from 'vue'
+import LoadingScreen from './ui/LoadingScreen.vue'
+import WinterHud from './ui/WinterHud.vue'
+import { useSession } from './stores/session'
+import { loadGame } from './core/AssetManager'
+const session = useSession()
+const game = shallowRef<Awaited<ReturnType<typeof loadGame>>>()
+function play() {
+  if (session.stage === 'failed') return location.reload()
+  if (!game.value) {
+    session.requested = true
+    return
+  }
+  game.value.start()
+  session.stage = 'playing'
+}
+onMounted(async () => {
+  try {
+    game.value = await loadGame()
+    session.stage = 'ready'
+    if (session.requested) play()
+  } catch (error) {
+    console.error(error)
+    session.stage = 'failed'
+    session.notice = 'Не удалось загрузить игру. Проверьте соединение и повторите попытку.'
+  }
+})
+</script>
+<template>
+  <div id="world" aria-label="Трёхмерная прогулка по Лойме"></div>
+  <div class="vignette"></div>
+  <header>
+    <div class="brand">
+      <div class="mark">Л</div>
+      <div>
+        <h1>ЛОЙМА <span>3D</span></h1>
+        <p>Республика Коми · Прилузский район</p>
+      </div>
+    </div>
+    <div class="tools">
+      <button id="places" aria-expanded="false">Места</button
+      ><button id="info" title="О проекте">ⓘ <span>О проекте</span></button
+      ><button id="full" title="Полноэкранный режим">⛶</button>
+    </div>
+  </header>
+  <WinterHud @interact="game?.interact()" @replay="game?.replay()" @leave="game?.leaveForest()" />
+  <div id="crosshair"></div>
+  <div class="map-panel">
+    <div class="map-head">
+      <span>Центр села</span><button id="mapToggle" title="Скрыть карту">−</button>
+    </div>
+    <div id="mapWrap">
+      <canvas id="map" width="260" height="260" aria-label="Схема участка"></canvas>
+      <div class="map-foot"><span>↑ С · 200 × 200 м</span><span>Схема</span></div>
+    </div>
+  </div>
+  <div class="location">
+    <span class="dot"></span>
+    <div>
+      <b id="location">Улица На Лальск</b><small id="coords">60.54948° N · 48.80998° E</small>
+    </div>
+  </div>
+  <div class="controlbar">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Ходьба</span
+    ><span><kbd>Shift</kbd> Бег</span><span><kbd>Space</kbd> Прыжок</span
+    ><span><kbd>Мышь</kbd> Обзор</span><button id="streetView">← От лавки</button
+    ><button id="rightView">От лавки →</button><button id="junctionView">Перекрёсток</button
+    ><button id="hollowView">Низина</button><button id="bankView">Сбербанк</button
+    ><button id="stopView">Остановка</button><button id="reset">↺ К магазину</button>
+  </div>
+  <div id="touch">
+    <div id="stick" aria-label="Джойстик движения"><i></i></div>
+    <div class="actions">
+      <button data-key="ShiftLeft">Бег</button><button data-key="Space">Прыжок</button>
+    </div>
+  </div>
+  <LoadingScreen
+    v-show="session.stage !== 'playing'"
+    :class="{ hidden: session.stage === 'playing' }"
+    @start="play"
+  />
+  <div id="about" class="overlay hidden">
+    <section class="about-box">
+      <button id="close" class="close">×</button>
+      <div class="eyebrow">О ПРОЕКТЕ</div>
+      <h2>Виртуальная Лойма</h2>
+      <p>
+        Участок 200 × 200 м вокруг 60.5494782, 48.8099753. Схема дороги и характер построек основаны
+        на просмотренной спутниковой карте и Google Street View (июль 2021).
+      </p>
+      <p>
+        <strong>Что приблизительно:</strong> габариты, фасады, растительность, точное расположение
+        магазина, мелкие объекты и рельеф. Фасад магазина-лавки воссоздан по панораме июля 2021
+        года. Размеры и текст табличек приблизительны.
+      </p>
+      <p>Это самостоятельная 3D-модель, не панорама. Интерьеры пока не доступны.</p>
+      <a
+        href="https://www.google.com/maps/@60.5494782,48.8099753,265m/data=!3m1!1e3"
+        target="_blank"
+        rel="noopener"
+        >Открыть исходную карту</a
+      ><button id="resume" class="primary">Вернуться к прогулке</button>
+    </section>
+  </div>
+</template>

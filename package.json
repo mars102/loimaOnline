@@ -1,0 +1,31 @@
+{
+  "name": "loima-online",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @loima/client",
+    "build": "npm run typecheck && npm run build -w @loima/client",
+    "preview": "npm run preview -w @loima/client",
+    "typecheck": "vue-tsc --noEmit -p apps/client/tsconfig.json",
+    "lint": "eslint apps packages",
+    "format": "prettier --write apps packages",
+    "test": "vitest run packages apps",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "eslint": "^9",
+    "eslint-plugin-vue": "^10",
+    "prettier": "^3",
+    "typescript-eslint": "^8",
+    "typescript": "~5.9.3",
+    "vitest": "^4",
+    "vue-tsc": "^3",
+    "@playwright/test": "^1.55.0"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@loima/client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "vue": "^3.5.0",
+    "pinia": "^3",
+    "@loima/shared": "*"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0",
+    "@vitejs/plugin-vue": "^6",
+    "vite": "^8"
+  }
+}

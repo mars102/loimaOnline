@@ -1,0 +1,329 @@
+import * as T from 'three'
+import { isQuestEntrance } from '@loima/shared'
+import { compact, setupControls } from './InputManager'
+import { createForest } from '../world/forest/ForestScene'
+import { drop, walkingHeight } from '../world/village/terrain'
+import {
+  renderer,
+  scene,
+  camera,
+  shop,
+  bank,
+  hall,
+  valid,
+  drawMap,
+  distToRoad,
+  stopCenter,
+  SoftwareRenderer,
+} from '../world/village/VillageScene'
+import { useSession } from '../stores/session'
+const session = useSession()
+const $ = (id: string) => document.getElementById(id)!
+const keys = new Set<string>()
+let voiceUrl: string
+export function configureAudio(url: string) {
+  voiceUrl = url
+}
+let active = false,
+  started = false,
+  yaw = -0.48,
+  pitch = -0.015,
+  vertical = 0,
+  groundY = 1.69,
+  walk = 0,
+  drag: { id: number; x: number; y: number } | null = null,
+  last = performance.now(),
+  mapTime = 0
+const spawn = () => {
+  camera.position.copy(
+    shop.localToWorld(
+      new T.Vector3(1.6, 1.69 + drop, 4 + Math.min(12, Math.max(9.8, 12 / camera.aspect))),
+    ),
+  )
+  yaw = shop.rotation.y + 0.08
+  pitch = 0.083
+  vertical = 0
+  groundY = 1.69
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
+let forest: ReturnType<typeof createForest>,
+  inForest = false
+function setForest(enabled: boolean) {
+  inForest = enabled
+  document.body.classList.toggle('forest', enabled)
+  keys.clear()
+  redraw = true
+  if (enabled) {
+    forest ??= createForest(renderer instanceof SoftwareRenderer, voiceUrl)
+    forest.reset(camera)
+    yaw = 0.52
+    pitch = -0.39
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    updateForest(0, 0, 0)
+  } else {
+    forest.stop()
+    document.body.classList.remove('indoors')
+    stopView()
+  }
+}
+function updateForest(f: number, r: number, dt: number) {
+  const state = forest.update(camera, yaw, pitch, f, r, dt, keys.delete('KeyE'))
+  document.body.classList.toggle('indoors', forest.indoors)
+  yaw = state.yaw
+  pitch = state.pitch
+  session.near = state.near
+  const label = state.label || (state.riding ? 'E · Слезть' : 'E · Сесть')
+  const hint = state.hint || (state.near ? 'Мотособака · По тропе к будке' : 'Подойди к мотособаке')
+  session.action = label
+  session.hint = hint
+}
+// Keep audio playback in the original click/keyboard activation.
+export function interact() {
+  if (!active || !inForest) return
+  keys.add('KeyE')
+  updateForest(0, 0, 0)
+  redraw = true
+}
+
+export const replay = () => forest.replay()
+export const leaveForest = () => setForest(false)
+function stopView() {
+  camera.position.copy(hall.localToWorld(new T.Vector3(-10.1, 1.69, 25)))
+  yaw = hall.rotation.y
+  pitch = 0.055
+  vertical = 0
+  groundY = 1.69
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
+function streetView(right = false) {
+  spawn()
+  yaw = shop.rotation.y + ((right ? -1 : 1) * Math.PI) / 2
+  pitch = right ? -0.085 : 0.03
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
+$('streetView').onclick = () => streetView()
+$('rightView').onclick = () => streetView(true)
+const bankView = () => {
+  camera.position.copy(bank.localToWorld(new T.Vector3(-3.2, 1.69, 22.5)))
+  yaw = bank.rotation.y
+  pitch = 0.004
+  vertical = 0
+  groundY = 1.69
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
+$('bankView').onclick = bankView
+function junctionView() {
+  bankView()
+  yaw = 2.18
+  pitch = -0.045
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
+$('junctionView').onclick = junctionView
+function hollowView() {
+  bankView()
+  yaw = bank.rotation.y + Math.PI
+  pitch = -0.045
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
+$('hollowView').onclick = hollowView
+// Every new walk begins facing the shop, including old bookmarked links.
+spawn()
+$('stopView').onclick = stopView
+export function start() {
+  started = true
+  active = true
+  $('intro').classList.add('hidden')
+  $('about').classList.add('hidden')
+  if (!matchMedia('(pointer:coarse)').matches) {
+    try {
+      const result = renderer.domElement.requestPointerLock?.()
+      result?.catch?.(() => {})
+    } catch {}
+  }
+}
+$('resume').onclick = () => {
+  if (started) start()
+  else {
+    $('about').classList.add('hidden')
+    $('intro').classList.remove('hidden')
+  }
+}
+$('info').onclick = () => {
+  active = false
+  keys.clear()
+  document.exitPointerLock?.()
+  $('about').classList.remove('hidden')
+}
+$('close').onclick = () => {
+  $('about').classList.add('hidden')
+  if (started) active = true
+  else $('intro').classList.remove('hidden')
+}
+$('reset').onclick = () => {
+  spawn()
+  if (started) active = true
+}
+$('full').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {}
+}
+const canvas: HTMLCanvasElement = renderer.domElement
+const motion = setupControls(keys)
+document.addEventListener('keydown', (e) => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
+    e.preventDefault()
+  if (e.code === 'Escape') {
+    keys.clear()
+  }
+  if (e.code === 'KeyM') $('mapToggle').click()
+  if (started && $('about').classList.contains('hidden')) {
+    active = true
+    if (e.code === 'KeyQ' && inForest) {
+      if (!e.repeat) leaveForest()
+      return
+    }
+    if (e.code === 'KeyE' && inForest) {
+      if (!e.repeat) interact()
+      return
+    }
+    if (!e.repeat) keys.add(e.code)
+  }
+})
+document.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('blur', () => keys.clear())
+function look(dx: number, dy: number) {
+  const sensitivity = compact.matches ? 0.005 : 0.0023
+  yaw -= dx * sensitivity
+  pitch = Math.max(-1.35, Math.min(1.35, pitch - dy * sensitivity))
+}
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement === renderer.domElement && active) look(e.movementX, e.movementY)
+})
+canvas.addEventListener('pointerdown', (e) => {
+  if (!started || !$('about').classList.contains('hidden')) return
+  if (drag && e.pointerType === 'touch') return
+  active = true
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  renderer.domElement.setPointerCapture?.(e.pointerId)
+  if (e.pointerType === 'mouse' && !document.pointerLockElement) {
+    try {
+      renderer.domElement.requestPointerLock?.()?.catch?.(() => {})
+    } catch {}
+  }
+})
+canvas.addEventListener('pointermove', (e) => {
+  if (drag && drag.id === e.pointerId && !document.pointerLockElement && active) {
+    look(e.clientX - drag.x, e.clientY - drag.y)
+    drag.x = e.clientX
+    drag.y = e.clientY
+  }
+})
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  canvas.addEventListener(event, (e) => {
+    if (drag?.id === (e as PointerEvent).pointerId) drag = null
+  })
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement) {
+    drag = null
+    keys.clear()
+  }
+})
+document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => {
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    b.setPointerCapture(e.pointerId)
+    keys.add(b.dataset.key!)
+    active = true
+  })
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    b.addEventListener(ev, () => keys.delete(b.dataset.key!))
+})
+// The village is static. Redraw on movement, jumps, camera changes or resize.
+const lastView = new T.Matrix4()
+let redraw = true
+canvas.addEventListener('webglcontextrestored', () => {
+  redraw = true
+  if (renderer instanceof T.WebGLRenderer) renderer.shadowMap.needsUpdate = true
+})
+function frame(now: number) {
+  requestAnimationFrame(frame)
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  if (active && started) {
+    let f =
+      (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+      (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0)
+    let r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0)
+    f += motion.forward
+    r += motion.right
+    if (keys.has('ArrowLeft')) yaw += dt * 1.5
+    if (keys.has('ArrowRight')) yaw -= dt * 1.5
+    if (inForest) updateForest(f, r, dt)
+    else {
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
+      const speed = run ? 6.0 : 2.9
+      if (f || r) {
+        const len = Math.max(1, Math.hypot(f, r))
+        f /= len
+        r /= len
+        const dx = (-Math.sin(yaw) * f + Math.cos(yaw) * r) * speed * dt,
+          dz = (-Math.cos(yaw) * f - Math.sin(yaw) * r) * speed * dt
+        if (valid(camera.position.x + dx, camera.position.z)) camera.position.x += dx
+        if (valid(camera.position.x, camera.position.z + dz)) camera.position.z += dz
+        walk += dt * (run ? 16 : 9)
+      } else walk = 0
+      if (keys.has('Space') && groundY <= 1.691) {
+        vertical = 3.9
+        keys.delete('Space')
+      }
+      vertical -= 9.8 * dt
+      groundY = Math.max(1.69, groundY + vertical * dt)
+      if (groundY === 1.69) vertical = 0
+      camera.position.y =
+        walkingHeight(camera.position.x, camera.position.z) +
+        groundY +
+        (f || r ? Math.sin(walk) * 0.027 : 0)
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      const local = hall.worldToLocal(camera.position.clone())
+      if (isQuestEntrance(local.x, local.z)) setForest(true)
+    }
+  }
+  if (!inForest && now - mapTime > 110) {
+    mapTime = now
+    if (!$('mapWrap').classList.contains('hidden')) drawMap(yaw)
+    const x = camera.position.x,
+      z = camera.position.z
+    $('coords').textContent =
+      (60.5494782 - z / 111200).toFixed(5) + '° N · ' + (48.8099753 + x / 54650).toFixed(5) + '° E'
+    $('location').textContent =
+      Math.hypot(x + 41.6, z + 2.8) < 27
+        ? 'СберБанк'
+        : Math.hypot(x - stopCenter.x, z - stopCenter.z) < 10
+          ? 'Остановка'
+          : Math.hypot(x - shop.position.x, z - shop.position.z) < 23
+            ? 'Магазин-лавка'
+            : distToRoad(x, z) < 13
+              ? 'Улица На Лальск'
+              : 'Центр Лоймы'
+  }
+  camera.updateMatrix()
+  if (
+    (inForest && active && (renderer instanceof T.WebGLRenderer || forest.indoors)) ||
+    redraw ||
+    !lastView.equals(camera.matrix)
+  ) {
+    renderer.render(inForest ? forest.scene : scene, camera)
+    lastView.copy(camera.matrix)
+    redraw = false
+  }
+}
+window.addEventListener('resize', () => {
+  redraw = true
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth, innerHeight)
+})
+drawMap(yaw)
+requestAnimationFrame(frame)

@@ -1,0 +1,216 @@
+import { createCabin, doorZ, clearing } from '../cabin/cabin'
+import { winter, type ForestTree } from './winter'
+import * as T from 'three'
+
+import { snowBike } from '../../entities/SnowDog'
+import { trail, isCabinExit } from '@loima/shared'
+export function createForest(software: boolean, voiceUrl: string) {
+  const scene = new T.Scene(),
+    bike = snowBike(),
+    trees: ForestTree[] = []
+  scene.background = new T.Color(0xd4e1ed)
+  scene.fog = new T.FogExp2(0xd4e1ed, 0.033)
+  const sun = new T.DirectionalLight(0xffefd7, 1.45)
+  sun.position.set(-5, 9, -3)
+  const sky = new T.HemisphereLight(0xe4efff, 0x9aaabe, 1.65)
+  scene.add(bike, sun, sky)
+  const snow = new T.Mesh(
+    new T.PlaneGeometry(260, 260),
+    new T.MeshStandardMaterial({ color: 0xc2d4eb }),
+  )
+  snow.rotation.x = -Math.PI / 2
+  scene.add(snow)
+  let seed = 127
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+
+  for (let i = 0; i < 2400; i++) {
+    const x = random() * 212 - 106,
+      z = random() * 212 - 106
+    if (!clearing(x, z) && Math.abs(x - trail(z)) > 3.1 && x * x + z * z > 25)
+      trees.push({ x, z, size: 0.5 + random() * 0.78 })
+  }
+  let snowfall: ((p: T.Vector3, dt: number) => void) | undefined
+  if (!software) {
+    scene.remove(snow)
+    sun.intensity = 0.48
+    sun.color.set(0xe4eeff)
+    sky.intensity = 0.94
+    snowfall = winter(scene, bike, trees, trail, random)
+  } else {
+    function layer(geometry: T.BufferGeometry, color: number, level: number) {
+      const material = new T.MeshLambertMaterial({ color })
+      for (const { x, z, size } of trees) {
+        const tree = new T.Mesh(geometry, material)
+        tree.position.set(x, level * size, z)
+        tree.scale.setScalar(size)
+        scene.add(tree)
+      }
+    }
+    layer(new T.CylinderGeometry(0.11, 0.2, 3, 6), 0x55453e, 1.5)
+    for (let i = 0; i < 3; i++) {
+      const radius = 1.5 - i * 0.29
+      layer(new T.ConeGeometry(radius, 3, 8), 0x25453e, 2.6 + i * 1.35)
+      layer(new T.ConeGeometry(radius * 0.92, 2.83, 8), 0xe2edfc, 2.96 + i * 1.35)
+    }
+    // Twin packed tracks through the clearing.
+    for (const side of [-1, 1]) {
+      const path = []
+      for (let z = -96; z <= 96; z++) path.push(new T.Vector3(trail(z) + side * 0.34, -0.147, z))
+      scene.add(
+        new T.Mesh(
+          new T.TubeGeometry(new T.CatmullRomCurve3(path), 192, 0.18, 8),
+          new T.MeshBasicMaterial({ color: 0xb1c7df }),
+        ),
+      )
+    }
+  }
+  const doorX = trail(doorZ),
+    cabin = createCabin(scene, doorX, voiceUrl)
+  let riding = false,
+    speed = 0,
+    inside = false
+  const parked = new T.Vector3()
+  function stop() {
+    cabin.stop()
+    inside = false
+  }
+  function free(x: number, z: number, r: number) {
+    const margin = r > 1 ? 3 : r
+    if (
+      x > doorX - 3.5 - margin &&
+      x < doorX + 2.2 + margin &&
+      z > doorZ - 4.6 - margin &&
+      z < doorZ + margin
+    )
+      return false
+    if (Math.abs(x - doorX + 2.38) < 1 + r && Math.abs(z - doorZ - 0.44) < 0.38 + r) return false
+    return (
+      Math.max(Math.abs(x), Math.abs(z)) < 94 &&
+      !trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < r * r)
+    )
+  }
+  function reset(camera: T.PerspectiveCamera) {
+    riding = false
+    speed = 0
+    bike.position.set(0, 0, 0)
+    bike.rotation.y = 0
+    camera.position.set(1.35, 1.69, 2.35)
+  }
+  function update(
+    camera: T.PerspectiveCamera,
+    yaw: number,
+    pitch: number,
+    f: number,
+    r: number,
+    dt: number,
+    action: boolean,
+  ) {
+    const p = camera.position,
+      b = bike.position
+    const distance = Math.hypot(p.x - doorX, p.z - doorZ)
+    if (inside) {
+      const step = (dt * 2) / Math.max(1, Math.hypot(f, r))
+      const x = T.MathUtils.clamp(p.x + step * (Math.cos(yaw) * r - Math.sin(yaw) * f), -2.46, 2.46)
+      const z = T.MathUtils.clamp(p.z - step * (Math.cos(yaw) * f + Math.sin(yaw) * r), -1.76, 2.94)
+      const clear = (x: number, z: number) =>
+        (Math.abs(x) > 1.21 || z > 0.85) &&
+        Math.hypot(x - 1.43, z + 1.16) > 0.84 &&
+        Math.hypot(x + 1.68, z + 1.47) > 0.7
+      if (clear(x, p.z)) p.x = x
+      if (clear(p.x, z)) p.z = z
+      if (isCabinExit(p.x, p.z)) action = true
+    }
+    if (action && inside) {
+      stop()
+      p.copy(parked)
+      yaw = Math.PI
+      pitch = -0.16
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      return { yaw, pitch, near: true, label: 'E · Войти', hint: 'Лесная будка' }
+    } else if (action && !riding && distance < 2.2 && p.z > doorZ) {
+      inside = true
+      parked.copy(p)
+      p.set(0, 1.42, T.MathUtils.clamp(0.2 + 0.97 / camera.aspect, 1.33, 1.98))
+      yaw = 0
+      pitch = -0.17
+      cabin.start()
+    }
+    if (inside) {
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      return { yaw, pitch, near: true, label: 'E · В лес', hint: cabin.animate(dt) }
+    }
+    if (action && riding) {
+      for (let i = 0; i < 16; i++) {
+        const angle = yaw + (i * Math.PI) / 8
+        const x = b.x + 1.95 * Math.cos(angle),
+          z = b.z - 1.95 * Math.sin(angle)
+        if (!free(x, z, 0.44)) continue
+        p.set(x, 1.69, z)
+        yaw = Math.atan2(x - b.x, z - b.z)
+        pitch = -0.47
+        if (distance < 9) {
+          yaw = Math.atan2(x - doorX, z - doorZ)
+          pitch = -0.1
+        }
+        riding = false
+        speed = 0
+        break
+      }
+    } else if (action && Math.hypot(p.x - b.x, p.z - b.z) < 3.3) {
+      riding = true
+      yaw = bike.rotation.y
+      pitch = -0.036
+    }
+    if (riding) {
+      yaw -= r * dt * 1.65
+      bike.rotation.y = yaw
+      speed = T.MathUtils.damp(speed, f * (f < 0 ? 4 : 12), 3, dt)
+      const x = b.x - Math.sin(yaw) * speed * dt,
+        z = b.z - Math.cos(yaw) * speed * dt
+      if (free(x, z, 1.84)) b.set(x, 0, z)
+      else speed = 0
+      p.set(b.x - 0.09 * Math.sin(yaw), 1.52, b.z - 0.09 * Math.cos(yaw))
+    } else {
+      const step = (dt * 3) / Math.max(1, Math.hypot(f, r))
+      const x = p.x + (Math.cos(yaw) * r - Math.sin(yaw) * f) * step
+      const z = p.z - (Math.cos(yaw) * f + Math.sin(yaw) * r) * step
+      const clear = (x: number, z: number) =>
+        free(x, z, 0.44) && Math.hypot(x - b.x, z - b.z) > 1.65
+      if (clear(x, p.z)) p.x = x
+      if (clear(p.x, z)) p.z = z
+    }
+    snowfall?.(p, dt)
+    const vibration = riding ? speed * 0.00065 * Math.sin(performance.now() * 0.012) : 0
+    camera.rotation.set(pitch + vibration, yaw, vibration * 0.45, 'YXZ')
+    const atDoor = !riding && Math.hypot(p.x - doorX, p.z - doorZ) < 2.2 && p.z > doorZ
+    const hint = riding
+      ? distance < 7
+        ? 'Слезь и подойди к двери'
+        : Math.round(Math.abs(speed) * 3.6) + ' км/ч · До будки ' + Math.round(distance) + ' м'
+      : atDoor
+        ? 'Лесная будка'
+        : Math.hypot(p.x - doorX, p.z - doorZ) < 9
+          ? 'Подойди к белой двери'
+          : null
+    return {
+      yaw,
+      pitch,
+      riding,
+      near: atDoor || Math.hypot(p.x - b.x, p.z - b.z) < 3.3,
+      label: atDoor ? 'E · Войти' : null,
+      hint,
+    }
+  }
+  return {
+    get indoors() {
+      return inside
+    },
+    get scene() {
+      return inside ? cabin.room : scene
+    },
+    reset,
+    update,
+    stop,
+    replay: cabin.start,
+  }
+}
