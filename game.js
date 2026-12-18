@@ -289,8 +289,8 @@ $('hollowView').onclick=hollowView;
 // Every new walk begins facing the shop, including old bookmarked links.
 spawn();
 $('stopView').onclick=stopView;
-function start(){started=true;active=true;$('intro').classList.add('hidden');$('about').classList.add('hidden');if(!matchMedia('(pointer:coarse)').matches){try{let result=renderer.domElement.requestPointerLock?.();result?.catch?.(()=>{});}catch{}}}
-$('start').onclick=start;$('resume').onclick=()=>{if(started)start();else{$('about').classList.add('hidden');$('intro').classList.remove('hidden');}};
+export function start(){started=true;active=true;$('intro').classList.add('hidden');$('about').classList.add('hidden');if(!matchMedia('(pointer:coarse)').matches){try{let result=renderer.domElement.requestPointerLock?.();result?.catch?.(()=>{});}catch{}}}
+$('resume').onclick=()=>{if(started)start();else{$('about').classList.add('hidden');$('intro').classList.remove('hidden');}};
 $('info').onclick=()=>{active=false;keys.clear();document.exitPointerLock?.();$('about').classList.remove('hidden');};
 $('close').onclick=()=>{ $('about').classList.add('hidden'); if(started)active=true;else $('intro').classList.remove('hidden'); };
 $('reset').onclick=()=>{spawn();if(started)active=true;};$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
