@@ -1,7 +1,5 @@
 export const bottlePrice = 350
 export const canPrice = 75
-const cansKey = 'loima.cans.v1'
-const key = 'loima.hunt.v1'
 type Item = 'empty' | 'bottle' | 'call'
 
 export class Hunt {
@@ -9,17 +7,12 @@ export class Hunt {
   private cans = 0
   private eaten = 0
   private asked = false
-  constructor() {
-    try {
-      const count = Number(localStorage.getItem(cansKey))
-      if (Number.isInteger(count) && count > 0 && count <= 2) this.cans = count
-      const used = Number(localStorage.getItem('loima.eaten.v1'))
-      if (Number.isInteger(used) && used > 0 && used <= this.cans) this.eaten = used
-      const saved = localStorage.getItem(key)
-      if (saved === 'bottle' || saved === 'call') this.item = saved
-    } catch {
-      /* Private browsing can disable storage. */
-    }
+  // The village and forest share one trip. Only achievements survive a new walk.
+  returnToVillage() {
+    this.asked = false
+    if (this.item !== 'call') return
+    this.item = 'empty'
+    this.cans = this.eaten = 0
   }
   get inventory() {
     return this.item
@@ -33,50 +26,32 @@ export class Hunt {
   eat() {
     if (!this.cannedFood) return false
     this.eaten++
-    try {
-      localStorage.setItem('loima.eaten.v1', String(this.eaten))
-    } catch {
-      /* Session only. */
-    }
     return true
   }
   buyCan() {
     // Reserve enough for the quest until the bottle is bought.
     if (this.balance < canPrice + (this.item === 'empty' ? bottlePrice : 0)) return false
     this.cans++
-    try {
-      localStorage.setItem(cansKey, String(this.cans))
-    } catch {
-      /* Keep the purchase in memory when storage is disabled. */
-    }
     return true
   }
   get requested() {
     return this.asked
   }
-  private save(item: Item) {
-    this.item = item
-    try {
-      localStorage.setItem(key, item)
-    } catch {
-      /* Keep the item for this session. */
-    }
-  }
   buy() {
     if (this.item !== 'empty' || this.balance < bottlePrice) return false
-    this.save('bottle')
+    this.item = 'bottle'
     return true
   }
   ask() {
     if (this.item === 'call') return 'У тебя уже есть манок. Попробуй на улице!'
-    this.asked = true
+    this.asked = this.item === 'bottle'
     return this.item === 'bottle'
       ? 'Вижу, «Талку» привёз. Меняемся?'
       : 'Привези «Талку» из лавки. Дам манок.'
   }
   trade() {
     if (!this.asked || this.item !== 'bottle') return false
-    this.save('call')
+    this.item = 'call'
     this.asked = false
     return true
   }

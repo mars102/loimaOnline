@@ -40,7 +40,11 @@ function buy(product: 'can' | 'bottle') {
           :disabled="stock.balance < canPrice + (stock.item === 'empty' ? bottlePrice : 0)"
           @click="buy('can')"
         >
-          Консервы<br />Купить · {{ canPrice }} ₽
+          Консервы<br />{{
+            stock.balance < canPrice + (stock.item === 'empty' ? bottlePrice : 0)
+              ? 'Лимит на прогулку'
+              : 'Купить · ' + canPrice + ' ₽'
+          }}
         </button>
       </div>
       <small v-if="stock.item === 'empty'"

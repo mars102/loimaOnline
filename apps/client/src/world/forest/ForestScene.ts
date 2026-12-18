@@ -176,6 +176,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   }
   const parked = new T.Vector3()
   function stop() {
+    hunt.returnToVillage()
+    reply = ''
     sky.intensity = software ? 1.65 : 0.94
     impacts.reset()
     wildlife.reset()
@@ -459,7 +461,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         if (hunt.inventory === 'call') return ''
         return hunt.requested && hunt.inventory === 'bottle'
           ? 'F · Отдать «Талку»'
-          : 'F · Попросить манок'
+          : 'F · Спросить Лёху про манок'
       }
       return !riding && hunt.inventory === 'call' && !range.summoned ? 'F · Манок' : ''
     },

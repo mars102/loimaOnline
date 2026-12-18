@@ -139,7 +139,9 @@ it('carries one gun, hits cans, reloads and awards the stag achievement', () => 
   expect(hunt.balance).toBe(150)
   expect(hunt.buy()).toBe(false)
   expect(hunt.trade()).toBe(false)
-  expect(new Hunt().inventory).toBe('bottle')
+  forest.huntAction()
+  expect(forest.summoned).toBe(false)
+  expect(forest.huntLabel).toBe('')
   camera.position.set(trail(-82), 1.69, -81)
   tick(0, 0, true)
   expect(forest.indoors).toBe(true)
@@ -147,7 +149,7 @@ it('carries one gun, hits cans, reloads and awards the stag achievement', () => 
   expect(forest.huntLabel).toContain('Отдать')
   forest.huntAction()
   expect(hunt.inventory).toBe('call')
-  expect(new Hunt().inventory).toBe('call')
+  expect(forest.huntLabel).toBe('')
   expect(forest.summoned).toBe(false)
   tick(0, 0, true)
   const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0)
@@ -255,17 +257,37 @@ it('uses one log per tree and three per campfire, disables the damaged bike', ()
   expect(camp.broken || camp.burning || camp.campfire || camp.axe).toBe(false)
 })
 
-it('keeps the cost of eaten supplies after reloading', () => {
-  const storage = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.get(key),
-    setItem: (key: string, v: string) => storage.set(key, v),
-  })
+it('ignores legacy purchases, preserves an untraded bottle and resets a finished exchange', () => {
+  const old = new Map([
+    ['loima.hunt.v1', 'call'],
+    ['loima.cans.v1', '2'],
+    ['loima.eaten.v1', '2'],
+    ['loima.achievement.stag', '1'],
+  ])
+  vi.stubGlobal('localStorage', { getItem: (key: string) => old.get(key) })
   const hunt = new Hunt()
+  expect(hunt.inventory).toBe('empty')
+  expect(hunt.balance).toBe(500)
+  hunt.ask()
+  expect(hunt.trade()).toBe(false)
   expect(hunt.buyCan()).toBe(true)
   expect(hunt.eat()).toBe(true)
-  expect(hunt.eat()).toBe(false)
-  const next = new Hunt()
-  expect(next.cannedFood).toBe(0)
-  expect(next.balance).toBe(425)
+  expect(hunt.balance).toBe(425)
+  expect(hunt.buy()).toBe(true)
+  expect(hunt.trade()).toBe(false)
+  hunt.ask()
+  hunt.returnToVillage()
+  expect(hunt.inventory).toBe('bottle')
+  expect(hunt.balance).toBe(75)
+  expect(hunt.trade()).toBe(false)
+  hunt.ask()
+  expect(hunt.trade()).toBe(true)
+  expect(hunt.inventory).toBe('call')
+  expect(hunt.buy()).toBe(false)
+  hunt.returnToVillage()
+  expect(hunt.inventory).toBe('empty')
+  expect(hunt.balance).toBe(500)
+  expect(hunt.cannedFood).toBe(0)
+  expect(hunt.buy()).toBe(true)
+  expect(old.get('loima.achievement.stag')).toBe('1')
 })
