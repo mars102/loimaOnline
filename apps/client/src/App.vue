@@ -44,7 +44,23 @@ onMounted(async () => {
       ><button id="full" title="Полноэкранный режим">⛶</button>
     </div>
   </header>
-  <WinterHud @interact="game?.interact()" @replay="game?.replay()" @leave="game?.leaveForest()" />
+  <button
+    v-if="session.stage === 'playing' && session.purchase"
+    id="purchase"
+    :disabled="!session.purchase.startsWith('F')"
+    @click="game?.huntAction()"
+  >
+    {{ session.purchase }}
+  </button>
+  <WinterHud
+    @aim="game?.aim($event)"
+    @hunt="game?.huntAction()"
+    @weapon="game?.weapon($event)"
+    @fire="game?.fire()"
+    @interact="game?.interact()"
+    @replay="game?.replay()"
+    @leave="game?.leaveForest()"
+  />
   <div id="crosshair"></div>
   <div class="map-panel">
     <div class="map-head">

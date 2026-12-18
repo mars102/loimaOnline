@@ -2,7 +2,8 @@ import { decorate } from './holidays'
 import * as T from 'three'
 
 export const doorZ = -82
-export const clearing = (x: number, z: number) => Math.hypot(x, z - doorZ) < 10
+export const clearing = (x: number, z: number) =>
+  Math.hypot(x, z - doorZ) < 10 || (x > -16 && x < -3 && z > doorZ - 13 && z < doorZ + 4)
 
 function paint(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas')

@@ -1,0 +1,137 @@
+import * as T from 'three'
+
+export function createStag(scene: T.Scene) {
+  const root = new T.Group(),
+    body = new T.Group(),
+    head = new T.Group()
+  root.name = 'Forest stag'
+  scene.add(root)
+  root.add(body)
+  body.add(head)
+  head.position.set(0.49, 0.12, 0)
+  const brown = new T.MeshStandardMaterial({ color: 0x95532f }),
+    dark = new T.MeshStandardMaterial({ color: 0x492c21 }),
+    cream = new T.MeshStandardMaterial({ color: 0xe8c69b }),
+    black = new T.MeshStandardMaterial({ color: 0x16100f })
+  const sphere = new T.SphereGeometry(1, 16, 12)
+  function oval(
+    parent: T.Object3D,
+    mat: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    b: number,
+    c: number,
+  ) {
+    const m = new T.Mesh(sphere, mat)
+    m.position.set(x, y, z)
+    m.scale.set(a, b, c)
+    parent.add(m)
+    return m
+  }
+  function link(
+    parent: T.Object3D,
+    mat: T.Material,
+    from: number[],
+    to: number[],
+    a: number,
+    b: number,
+  ) {
+    const v = new T.Vector3().fromArray(from),
+      w = new T.Vector3().fromArray(to)
+    const m = new T.Mesh(new T.CylinderGeometry(b, a, v.distanceTo(w), 9), mat)
+    m.position.lerpVectors(v, w, 0.5)
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), w.sub(v).normalize())
+    parent.add(m)
+  }
+  oval(body, brown, 0, 0, 0, 0.79, 0.34, 0.264)
+  oval(body, cream, -0.66, 0.018, 0, 0.134, 0.217, 0.195)
+  oval(body, cream, -0.04, -0.178, 0, 0.54, 0.159, 0.216)
+  oval(body, brown, -0.74, 0.116, 0, 0.129, 0.054, 0.072).rotation.z = 0.62
+  oval(head, dark, 0.128, 0.21, 0, 0.214, 0.425, 0.193).rotation.z = -0.49
+  oval(head, cream, 0.28, 0.222, 0, 0.098, 0.276, 0.143).rotation.z = -0.48
+  oval(head, brown, 0.31, 0.566, 0, 0.225, 0.161, 0.135)
+  oval(head, brown, 0.473, 0.497, 0, 0.195, 0.099, 0.094).rotation.z = -0.37
+  oval(head, black, 0.642, 0.448, 0, 0.056, 0.049, 0.079)
+  const legs: T.Group[] = []
+  for (const s of [-1, 1]) {
+    oval(head, black, 0.388, 0.586, 0.12 * s, 0.026, 0.026, 0.018)
+    oval(head, brown, 0.208, 0.703, 0.144 * s, 0.069, 0.154, 0.052).rotation.x = 0.94 * s
+    const fork = [0.254, 0.864, 0.196 * s]
+    link(head, cream, [0.296, 0.665, 0.065 * s], fork, 0.033, 0.026)
+    link(head, cream, fork, [0.013, 1.094, 0.33 * s], 0.026, 0.009)
+    link(head, cream, fork, [0.389, 1.041, 0.182 * s], 0.021, 0.003)
+    link(head, cream, [0.135, 0.98, 0.26 * s], [0.166, 1.185, 0.29 * s], 0.018, 0.003)
+    link(head, cream, [0.074, 1.035, 0.307 * s], [0.039, 1.214, 0.38 * s], 0.014, 0.002)
+    for (const end of [-1, 1]) {
+      const leg = new T.Group()
+      leg.position.set(end * 0.47, 0, s * 0.14)
+      legs.push(leg)
+      body.add(leg)
+      oval(leg, brown, 0, -0.093, 0, 0.157, 0.29, 0.117)
+      const knee = [end < 0 ? 0.089 : -0.023, -0.46, 0],
+        hock = [end < 0 ? -0.086 : 0, -0.669, 0]
+      link(leg, brown, [0, -0.22, 0], knee, 0.099, 0.055)
+      link(leg, dark, knee, hock, 0.056, 0.035)
+      link(leg, dark, hock, [0, -0.912, 0], 0.035, 0.026)
+      oval(leg, black, 0.018, -0.93, 0, 0.073, 0.047, 0.044)
+    }
+  }
+  let delay = 0
+  let time = 0,
+    fall = -1
+  function update(dt: number) {
+    if (!root.visible) {
+      if (delay <= 0) return
+      delay -= dt
+      if (delay > 0) return
+      root.visible = true
+    }
+    if (fall >= 0) {
+      fall += dt
+      const t = T.MathUtils.smoothstep(fall, 0, 0.76)
+      body.rotation.x = (t * Math.PI) / 2
+      body.position.y = 1.25 - 0.77 * t
+      return
+    }
+    time += dt
+    const step = Math.sin(time * 4.6)
+    root.position.set(
+      6.7 + 1.63 * Math.sin(time * 0.49),
+      0,
+      -87.5 + 1.28 * Math.cos(time * 0.49) - 3.5 * (1 - T.MathUtils.smoothstep(time, 0, 3.8)),
+    )
+    root.rotation.y = Math.atan2(1.28 * Math.sin(time * 0.49), 1.63 * Math.cos(time * 0.49))
+    body.position.y = 1.25 + 0.018 * Math.abs(step)
+    head.rotation.z = -0.11 + 0.13 * Math.cos(time * 1.7)
+    legs.forEach((leg, i) => (leg.rotation.z = step * (i === 0 || i === 3 ? 0.24 : -0.24)))
+  }
+  function reset() {
+    time = 0
+    fall = -1
+    body.rotation.x = 0
+    root.visible = false
+    delay = 0
+  }
+  reset()
+  return {
+    root,
+    update,
+    reset,
+    summon() {
+      if (delay > 0 || root.visible) return false
+      delay = 1.35
+      return true
+    },
+    get summoned() {
+      return delay > 0 || root.visible
+    },
+    get alive() {
+      return root.visible && fall < 0
+    },
+    fall() {
+      fall = 0
+    },
+  }
+}

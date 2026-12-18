@@ -1,10 +1,12 @@
+import { Hunt, playCall } from '../../systems/Hunt'
+import { createRange } from './CanRange'
 import { createCabin, doorZ, clearing } from '../cabin/cabin'
 import { winter, type ForestTree } from './winter'
 import * as T from 'three'
 
 import { snowBike } from '../../entities/SnowDog'
 import { trail, isCabinExit } from '@loima/shared'
-export function createForest(software: boolean, voiceUrl: string) {
+export function createForest(software: boolean, voiceUrl: string, hunt = new Hunt()) {
   const scene = new T.Scene(),
     bike = snowBike(),
     trees: ForestTree[] = []
@@ -66,15 +68,50 @@ export function createForest(software: boolean, voiceUrl: string) {
   }
   const doorX = trail(doorZ),
     cabin = createCabin(scene, doorX, voiceUrl)
+  const range = createRange(scene, doorX - 11, doorZ - 2)
+  const hut = new T.Box3(
+    new T.Vector3(doorX - 3.5, 0, doorZ - 4.6),
+    new T.Vector3(doorX + 2.2, 3, doorZ),
+  )
+  const rack = new T.Box3(
+    new T.Vector3(doorX - 13.5, 0, doorZ - 9.85),
+    new T.Vector3(doorX - 8.5, 2.7, doorZ - 9.64),
+  )
+  function obstructed(ray: T.Ray, distance: number) {
+    const point = new T.Vector3()
+    for (const box of [hut, rack]) {
+      if (ray.intersectBox(box, point) && point.distanceTo(ray.origin) < distance) return true
+    }
+    const { x, z } = ray.direction
+    return trees.some((tree) => {
+      const dx = tree.x - ray.origin.x,
+        dz = tree.z - ray.origin.z
+      const t = (dx * x + dz * z) / (x * x + z * z)
+      return t > 0 && t < distance && Math.hypot(dx - x * t, dz - z * t) < tree.size * 0.18
+    })
+  }
   let riding = false,
     speed = 0,
     inside = false
+  let reply = ''
+  function huntAction() {
+    if (inside) {
+      if (hunt.requested && hunt.inventory === 'bottle' && hunt.trade()) {
+        reply = 'Держи манок! Выйди и позови оленя.'
+      } else reply = hunt.ask()
+      return
+    }
+    if (!riding && hunt.inventory === 'call' && range.summon()) playCall()
+  }
   const parked = new T.Vector3()
   function stop() {
+    range.reset()
     cabin.stop()
     inside = false
   }
   function free(x: number, z: number, r: number) {
+    if (range.blocked(x, z, r) || (r > 1 && range.close(new T.Vector3(x, 0, z)) && x < doorX - 7))
+      return false
     const margin = r > 1 ? 3 : r
     if (
       x > doorX - 3.5 - margin &&
@@ -90,6 +127,7 @@ export function createForest(software: boolean, voiceUrl: string) {
     )
   }
   function reset(camera: T.PerspectiveCamera) {
+    range.reset()
     riding = false
     speed = 0
     bike.position.set(0, 0, 0)
@@ -107,7 +145,12 @@ export function createForest(software: boolean, voiceUrl: string) {
   ) {
     const p = camera.position,
       b = bike.position
+    range.updateVisibility(p)
     const distance = Math.hypot(p.x - doorX, p.z - doorZ)
+    if (action && !inside && !riding && range.canTake(p)) {
+      range.take()
+      action = false
+    }
     if (inside) {
       const step = (dt * 2) / Math.max(1, Math.hypot(f, r))
       const x = T.MathUtils.clamp(p.x + step * (Math.cos(yaw) * r - Math.sin(yaw) * f), -2.46, 2.46)
@@ -121,13 +164,16 @@ export function createForest(software: boolean, voiceUrl: string) {
       if (isCabinExit(p.x, p.z)) action = true
     }
     if (action && inside) {
-      stop()
+      cabin.stop()
+      inside = false
       p.copy(parked)
       yaw = Math.PI
       pitch = -0.16
       camera.rotation.set(pitch, yaw, 0, 'YXZ')
-      return { yaw, pitch, near: true, label: 'E · Войти', hint: 'Лесная будка' }
+      return { yaw, pitch, near: true, label: 'E · Войти', hint: 'Будка · Тир слева за елями' }
     } else if (action && !riding && distance < 2.2 && p.z > doorZ) {
+      if (range.mode === 'hands') range.pocket()
+      reply = ''
       inside = true
       parked.copy(p)
       p.set(0, 1.42, T.MathUtils.clamp(0.2 + 0.97 / camera.aspect, 1.33, 1.98))
@@ -137,7 +183,8 @@ export function createForest(software: boolean, voiceUrl: string) {
     }
     if (inside) {
       camera.rotation.set(pitch, yaw, 0, 'YXZ')
-      return { yaw, pitch, near: true, label: 'E · В лес', hint: cabin.animate(dt) }
+      const narration = cabin.animate(dt)
+      return { yaw, pitch, near: true, label: 'E · В лес', hint: reply || narration }
     }
     if (action && riding) {
       for (let i = 0; i < 16; i++) {
@@ -157,6 +204,7 @@ export function createForest(software: boolean, voiceUrl: string) {
         break
       }
     } else if (action && Math.hypot(p.x - b.x, p.z - b.z) < 3.3) {
+      if (range.mode === 'hands') range.pocket()
       riding = true
       yaw = bike.rotation.y
       pitch = -0.036
@@ -183,25 +231,104 @@ export function createForest(software: boolean, voiceUrl: string) {
     const vibration = riding ? speed * 0.00065 * Math.sin(performance.now() * 0.012) : 0
     camera.rotation.set(pitch + vibration, yaw, vibration * 0.45, 'YXZ')
     const atDoor = !riding && Math.hypot(p.x - doorX, p.z - doorZ) < 2.2 && p.z > doorZ
+    const score = range.tick(camera, dt)
+    const pickup = !riding && range.canTake(p)
+    const carrying = range.mode === 'pocket' || range.mode === 'hands'
+    const atRange = !riding && range.close(p) && p.x < doorX - 5
     const hint = riding
       ? distance < 7
         ? 'Слезь и подойди к двери'
         : Math.round(Math.abs(speed) * 3.6) + ' км/ч · До будки ' + Math.round(distance) + ' м'
       : atDoor
-        ? 'Лесная будка'
+        ? 'Будка · Тир слева за елями'
         : Math.hypot(p.x - doorX, p.z - doorZ) < 9
-          ? 'Подойди к белой двери'
+          ? 'Тир слева за елями'
           : null
     return {
       yaw,
       pitch,
       riding,
-      near: atDoor || Math.hypot(p.x - b.x, p.z - b.z) < 3.3,
-      label: atDoor ? 'E · Войти' : null,
-      hint,
+      near: pickup || atDoor || Math.hypot(p.x - b.x, p.z - b.z) < 3.3,
+      label: pickup
+        ? range.mode === 'table'
+          ? 'E · Взять ружьё'
+          : 'E · Подобрать'
+        : atDoor
+          ? 'E · Войти'
+          : null,
+      hint: pickup
+        ? range.mode === 'table'
+          ? 'Двустволка на столе'
+          : 'Ружьё на снегу'
+        : atRange
+          ? score
+          : carrying && !riding && !atDoor
+            ? !range.summoned
+              ? hunt.inventory === 'call'
+                ? 'Вызови оленя манком'
+                : 'Спроси про манок в будке'
+              : range.celebrating
+                ? '★ Охотник Лоймы'
+                : 'Ищи оленя справа за будкой'
+            : hint,
     }
   }
   return {
+    aim: range.aim,
+    huntAction,
+    get huntLabel() {
+      if (inside) {
+        if (hunt.inventory === 'call') return ''
+        return hunt.requested && hunt.inventory === 'bottle'
+          ? 'F · Отдать «Талку»'
+          : 'F · Попросить манок'
+      }
+      return !riding && hunt.inventory === 'call' && !range.summoned ? 'F · Манок' : ''
+    },
+    get summoned() {
+      return range.summoned
+    },
+    get shooting() {
+      return range.mode === 'hands'
+    },
+    get ammo() {
+      return range.ammo
+    },
+    get reloading() {
+      return range.reloading
+    },
+    get carrying() {
+      return !inside && !riding && (range.mode === 'pocket' || range.mode === 'hands')
+    },
+    get celebrating() {
+      return range.celebrating
+    },
+    get achievement() {
+      return range.achievement
+    },
+    pocket() {
+      if (!inside && !riding) range.pocket()
+    },
+    drop(camera: T.PerspectiveCamera) {
+      if (inside || riding) return
+      const p = camera.position.clone()
+      const forward = camera.getWorldDirection(new T.Vector3())
+      forward.y = 0
+      forward.normalize()
+      for (const d of [1.32, 0.82, 0.4]) {
+        const next = p.clone().addScaledVector(forward, d)
+        if (free(next.x, next.z, 0.56)) {
+          p.copy(next)
+          break
+        }
+      }
+      const edge = T.MathUtils.smoothstep(Math.abs(p.x - trail(p.z)), 0.68, 2.7)
+      const ripple = Math.sin(p.x * 3 + p.z) * Math.cos(p.z * 2.7) + Math.sin(p.z * 0.73 + p.x)
+      range.drop(p, software ? 0 : edge * (0.23 + 0.085 * ripple) + 0.04)
+    },
+    fire(camera: T.PerspectiveCamera) {
+      if (!inside && !riding) range.fire(camera, obstructed)
+    },
     get indoors() {
       return inside
     },

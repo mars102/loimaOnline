@@ -1,3 +1,4 @@
+import { Hunt, bottlePrice } from '../systems/Hunt'
 import * as T from 'three'
 import { isQuestEntrance } from '@loima/shared'
 import { compact, setupControls } from './InputManager'
@@ -18,6 +19,32 @@ import {
 } from '../world/village/VillageScene'
 import { useSession } from '../stores/session'
 const session = useSession()
+const hunt = new Hunt()
+const storeDoor = shop.localToWorld(new T.Vector3(7.84, 0, 4.55))
+function shopDistance() {
+  return Math.hypot(camera.position.x - storeDoor.x, camera.position.z - storeDoor.z)
+}
+function refreshShop() {
+  const distance = shopDistance()
+  session.purchase = ''
+  if (distance > 17 || hunt.inventory === 'call') return
+  if (hunt.inventory === 'bottle') {
+    session.purchase = '«Талка» в рюкзаке · ' + hunt.balance + ' ₽ · Иди к остановке'
+  } else if (distance < 3.2) {
+    session.purchase =
+      'F · Купить водку «Талка» за ' + bottlePrice + ' ₽ · Баланс ' + hunt.balance + ' ₽'
+  } else session.purchase = 'Лавка · К двери справа · ' + Math.round(distance) + ' м'
+}
+export function huntAction() {
+  if (!started || !active) return
+  if (inForest) {
+    forest.huntAction()
+    updateForest(0, 0, 0)
+  } else if (shopDistance() < 3.2) {
+    hunt.buy()
+    refreshShop()
+  }
+}
 const $ = (id: string) => document.getElementById(id)!
 const keys = new Set<string>()
 let voiceUrl: string
@@ -54,20 +81,35 @@ function setForest(enabled: boolean) {
   keys.clear()
   redraw = true
   if (enabled) {
-    forest ??= createForest(renderer instanceof SoftwareRenderer, voiceUrl)
+    forest ??= createForest(renderer instanceof SoftwareRenderer, voiceUrl, hunt)
+    session.purchase = ''
     forest.reset(camera)
     yaw = 0.52
     pitch = -0.39
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     updateForest(0, 0, 0)
   } else {
+    session.huntLabel = ''
+    aim(false)
     forest.stop()
+    session.shooting = false
+    session.carrying = session.celebrating = false
+    document.body.classList.remove('shooting')
     document.body.classList.remove('indoors')
     stopView()
   }
 }
 function updateForest(f: number, r: number, dt: number) {
   const state = forest.update(camera, yaw, pitch, f, r, dt, keys.delete('KeyE'))
+  session.huntLabel = forest.huntLabel
+  if (!forest.shooting && session.aiming) aim(false)
+  session.shooting = forest.shooting
+  session.carrying = forest.carrying
+  session.celebrating = forest.celebrating
+  session.achievement = forest.achievement
+  session.ammo = forest.ammo
+  session.reloading = forest.reloading
+  document.body.classList.toggle('shooting', forest.shooting)
   document.body.classList.toggle('indoors', forest.indoors)
   yaw = state.yaw
   pitch = state.pitch
@@ -85,6 +127,21 @@ export function interact() {
   redraw = true
 }
 
+export function weapon(action: 'pocket' | 'drop') {
+  if (!active || !inForest || !forest.carrying) return
+  if (action === 'drop') forest.drop(camera)
+  else forest.pocket()
+  updateForest(0, 0, 0)
+  redraw = true
+}
+export function aim(value: boolean) {
+  if (value && (!active || !session.shooting)) return
+  session.aiming = value
+  forest?.aim(value)
+}
+export function fire() {
+  if (active && inForest && forest.shooting) forest.fire(camera)
+}
 export const replay = () => forest.replay()
 export const leaveForest = () => setForest(false)
 function stopView() {
@@ -180,6 +237,18 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') $('mapToggle').click()
   if (started && $('about').classList.contains('hidden')) {
     active = true
+    if (e.code === 'KeyF') {
+      if (!e.repeat) huntAction()
+      return
+    }
+    if (inForest && (e.code === 'KeyH' || e.code === 'KeyG')) {
+      if (!e.repeat) weapon(e.code === 'KeyH' ? 'pocket' : 'drop')
+      return
+    }
+    if (e.code === 'Space' && session.shooting) {
+      if (!e.repeat) fire()
+      return
+    }
     if (e.code === 'KeyQ' && inForest) {
       if (!e.repeat) leaveForest()
       return
@@ -195,15 +264,33 @@ document.addEventListener('keyup', (e) => keys.delete(e.code))
 window.addEventListener('blur', () => keys.clear())
 function look(dx: number, dy: number) {
   const sensitivity = compact.matches ? 0.005 : 0.0023
-  yaw -= dx * sensitivity
-  pitch = Math.max(-1.35, Math.min(1.35, pitch - dy * sensitivity))
+  yaw -= dx * sensitivity * (session.aiming ? 0.29 : session.shooting ? 0.63 : 1)
+  pitch = Math.max(
+    -1.35,
+    Math.min(
+      1.35,
+      pitch - dy * sensitivity * (session.aiming ? 0.29 : session.shooting ? 0.63 : 1),
+    ),
+  )
 }
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === renderer.domElement && active) look(e.movementX, e.movementY)
 })
+canvas.addEventListener('contextmenu', (e) => {
+  if (session.shooting) e.preventDefault()
+})
+window.addEventListener('pointerup', (e) => {
+  if (e.button === 2) aim(false)
+})
+window.addEventListener('blur', () => aim(false))
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 2 && session.shooting) {
+    aim(true)
+    return
+  }
   if (!started || !$('about').classList.contains('hidden')) return
   if (drag && e.pointerType === 'touch') return
+  if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement === canvas) fire()
   active = true
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
   renderer.domElement.setPointerCapture?.(e.pointerId)
@@ -292,6 +379,7 @@ function frame(now: number) {
   }
   if (!inForest && now - mapTime > 110) {
     mapTime = now
+    refreshShop()
     if (!$('mapWrap').classList.contains('hidden')) drawMap(yaw)
     const x = camera.position.x,
       z = camera.position.z
@@ -310,7 +398,9 @@ function frame(now: number) {
   }
   camera.updateMatrix()
   if (
-    (inForest && active && (renderer instanceof T.WebGLRenderer || forest.indoors)) ||
+    (inForest &&
+      active &&
+      (renderer instanceof T.WebGLRenderer || forest.indoors || forest.shooting)) ||
     redraw ||
     !lastView.equals(camera.matrix)
   ) {

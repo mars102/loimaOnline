@@ -109,13 +109,21 @@ export function winter(
     if (clearing(0, z)) continue
     for (const side of [-1, 1]) {
       const x = trail(z) + side * (2.45 + random() * 1.9)
+      if (clearing(x, z)) continue
       groups[2].push({ x, z, size: 0.14 + random() * 0.26 })
       if (random() < 0.55) {
         const tree = { x: x + side * 1.6, z, size: 1 + random() * 0.6 }
+        if (clearing(tree.x, z)) continue
         trees.push(tree)
         groups[random() < 0.5 ? 1 : 0].push(tree)
       }
     }
+  }
+  // Two staggered rows leave a walking path along the left wall of the cabin.
+  for (let i = 0; i < 10; i++) {
+    const spruce = { x: -15 + i, z: -80 + (i % 2) * 0.74, size: 0.47 + (i % 3) * 0.07 }
+    groups[2].push(spruce)
+    trees.push(spruce)
   }
   const dummy = new T.Object3D()
   function batch(
