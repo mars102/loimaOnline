@@ -9,7 +9,7 @@ import { createForest } from './ForestScene'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('drives the trail, plays the greeting and returns via the rear door', () => {
+function forestFixture() {
   const play = vi.fn(async () => {})
   const pause = vi.fn()
   vi.stubGlobal(
@@ -32,6 +32,25 @@ it('drives the trail, plays the greeting and returns via the rear door', () => {
   const camera = new PerspectiveCamera()
   const p = camera.position
   forest.reset(camera)
+  return { forest, camera, p, play, pause, hunt }
+}
+it('throws the rider off at full speed, then allows remounting', () => {
+  const { forest, camera, p } = forestFixture()
+  const step = (action = false) => forest.update(camera, 0, 0, 1, 0, 0.02, action)
+  let state = step(true)
+  for (let i = 0; i < 110 && state.riding; i++) state = step()
+  expect(state.hint).toContain('Медведь')
+  expect(forest.engineSpeed).toBeNull()
+  for (let i = 0; i < 43; i++) step()
+  expect(p.y).toBeLessThan(0.8)
+  expect(step(true).riding).toBe(false)
+  for (let i = 0; i < 64; i++) step()
+  expect(p.y).toBeCloseTo(1.69)
+  expect(step(true).riding).toBe(true)
+  for (let i = 0; i < 35; i++) expect(step().riding).toBe(true)
+})
+it('drives the trail, plays the greeting and returns via the rear door', () => {
+  const { forest, camera, p, play, pause, hunt } = forestFixture()
   let state = forest.update(camera, 0, 0, 0, 0, 0, true)
   expect(state.riding).toBe(true)
   for (let i = 0; i < 1100 && p.z > -78; i++) {

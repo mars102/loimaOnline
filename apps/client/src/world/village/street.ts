@@ -139,10 +139,14 @@ export function roadSurface() {
       const i = 4 * (y * c.width + x),
         edge = Math.abs(x - 512) / 512
       const value =
-        155 + (rand() - 0.5) * 53 + 6 * Math.cos(x * 0.023 + Math.sin(y * 0.009)) + 17 * edge ** 8
-      pixels.data[i] = value + 6
+        183 -
+        42 * Math.exp(-(((Math.abs(edge - 0.49) - 0.22) * 18) ** 2)) +
+        (rand() - 0.5) * 42 +
+        6 * Math.cos(x * 0.023 + Math.sin(y * 0.009)) +
+        17 * edge ** 8
+      pixels.data[i] = value - 9
       pixels.data[i + 1] = value
-      pixels.data[i + 2] = value - 13
+      pixels.data[i + 2] = value + 10
       pixels.data[i + 3] = 255
     }
   ctx.putImageData(pixels, 0, 0)

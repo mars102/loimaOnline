@@ -14,6 +14,7 @@ import {
   bank,
   hall,
   valid,
+  updateSnow,
   drawMap,
   distToRoad,
   stopCenter,
@@ -453,7 +454,7 @@ document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => {
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
     b.addEventListener(ev, () => keys.delete(b.dataset.key!))
 })
-// The village is static. Redraw on movement, jumps, camera changes or resize.
+// Snowfall refreshes the resting outdoor view at a lower frame rate.
 const lastView = new T.Matrix4()
 let redraw = true
 canvas.addEventListener('webglcontextrestored', () => {
@@ -560,6 +561,7 @@ function frame(now: number) {
         forest.rescuing ||
         forest.burning ||
         forest.campfire)) ||
+    (active && started && !inForest && !session.insideShop && updateSnow?.(now, camera.position)) ||
     redraw ||
     !lastView.equals(camera.matrix)
   ) {

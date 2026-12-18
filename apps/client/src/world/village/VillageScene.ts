@@ -3,6 +3,8 @@ import { SoftwareRenderer } from '../../core/SoftwareRenderer'
 import { landscape, foliage } from './landscape'
 import { compact } from '../../core/InputManager'
 import { crossing } from './crossing'
+import { snow, snowfall } from './winter'
+import { playground } from './playground'
 import { makeBank } from './bank'
 import { drop, elevation, meadow } from './terrain'
 import { market } from './market'
@@ -32,10 +34,10 @@ if (renderer instanceof T.WebGLRenderer) {
 }
 $('world').append(renderer.domElement)
 const scene = new T.Scene()
-scene.background = new T.Color('#9bc8e8')
-scene.fog = new T.FogExp2('#c9dbe5', 0.0046)
+scene.background = new T.Color('#c6d9eb')
+scene.fog = new T.FogExp2('#cedeea', 0.011)
 const camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.08, 570)
-const sun = new T.DirectionalLight('#fff1ce', 2.4)
+const sun = new T.DirectionalLight('#fff0de', 1.77)
 sun.position.set(-71, 85, -69)
 sun.castShadow = true
 sun.shadow.mapSize.setScalar(compact.matches ? 1024 : 2048)
@@ -48,7 +50,7 @@ Object.assign(sun.shadow.camera, {
   far: 300,
 })
 sun.shadow.normalBias = 0.035
-scene.add(sun, new T.HemisphereLight('#d3e8fa', '#53693d', 2.1))
+scene.add(sun, new T.HemisphereLight('#d3e8fa', '#9aafc9', 1.68))
 let seed = 43344
 function rnd() {
   seed = (seed * 1664525 + 1013904223) >>> 0
@@ -106,7 +108,7 @@ function texture(base: string, kind: string, repeat = 1) {
   }
   if (kind === 'grass') {
     for (let i = 0; i < 1500; i++) {
-      ctx.fillStyle = ['#7b964755', '#445d2788', '#a7b65b55', '#446c3d66'][Math.floor(rnd() * 4)]
+      ctx.fillStyle = ['#ffffff44', '#b1c6de44', '#eefaff55', '#bacee044'][Math.floor(rnd() * 4)]
       ctx.beginPath()
       ctx.ellipse(rr(0, 256), rr(0, 256), rr(2, 9), rr(1, 4), rr(0, 6), 0, Math.PI * 2)
       ctx.fill()
@@ -124,9 +126,9 @@ const mat = (color: string, kind: string, rep = 1) =>
   new T.MeshStandardMaterial({ color: 0xffffff, map: texture(color, kind, rep), roughness: 0.88 })
 const flat = (color: T.ColorRepresentation) =>
   new T.MeshStandardMaterial({ color, roughness: 0.85 })
-const grass = mat('#668443', 'grass', 95),
+const grass = mat('#e0ecf7', 'grass', 95),
   asphalt = mat('#8c8a83', 'road', 1),
-  dirt = mat('#b4a087', 'dirt', 1),
+  dirt = mat('#bbcbdc', 'dirt', 1),
   wood = mat('#795a42', 'wood', 2),
   green = mat('#729b61', 'wood', 2),
   brown = mat('#8b6955', 'wood', 2),
@@ -316,6 +318,7 @@ function roof(
   geo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0.5, 1, 0.5], 2))
   geo.setIndex(idx.reverse())
   geo.computeVertexNormals()
+  mesh(geo, snow, parent).position.y = 0.095
   const m = mesh(geo, material, parent)
   m.material.side = T.DoubleSide
   return m
@@ -435,6 +438,7 @@ gravel.map = dirt.map!.clone()
 gravel.map.repeat.set(8, 3)
 patch(apron.x, apron.z, 37, 11.6, 0.54, gravel).position.y = 0.01
 const bank = makeBank({ scene, mesh, box, flat, mat, sign, buildings, obstacles, concrete })
+playground({ bank, obstacles, box, dirt })
 const forecourt = bank.localToWorld(new T.Vector3(0, 0, 19))
 patch(forecourt.x, forecourt.z, 24, 7, 0.52, gravel).position.y = 0.008
 house(-72, 26, 16, 10, 3.4, 0.55, wood, metal, { hip: false })
@@ -706,7 +710,7 @@ function tree(x: number, z: number, h = rr(5, 11)) {
     dummy.rotation.set(rr(-0.3, 0.3), a, rr(-0.3, 0.3))
     dummy.updateMatrix()
     leaves.setMatrixAt(li, dummy.matrix)
-    leaves.setColorAt(li++, new T.Color().setHSL(rr(0.205, 0.27), rr(0.35, 0.65), rr(0.095, 0.23)))
+    leaves.setColorAt(li++, new T.Color().setHSL(rr(0.55, 0.61), rr(0.08, 0.2), rr(0.66, 0.93)))
   }
 }
 for (const p of [
@@ -774,10 +778,12 @@ for (let i = 0; i < 850 && bi < 420; i++) {
   dummy.rotation.set(0, rr(0, 6), 0)
   dummy.updateMatrix()
   bush.setMatrixAt(bi, dummy.matrix)
-  bush.setColorAt(bi++, new T.Color().setHSL(rr(0.21, 0.3), 0.52, rr(0.14, 0.28)))
+  bush.setColorAt(bi++, new T.Color().setHSL(rr(0.55, 0.6), 0.14, rr(0.63, 0.9)))
 }
 bush.count = bi
 if (renderer instanceof T.WebGLRenderer) landscape(scene, grass, sun)
+export const updateSnow =
+  renderer instanceof T.WebGLRenderer ? snowfall(scene, compact.matches) : undefined
 function valid(x: number, z: number) {
   return (
     Math.abs(x) < 99.6 &&

@@ -1,3 +1,4 @@
+import { snow } from './winter'
 import type { VillageKit, BoxArgs } from './types'
 import { elevation } from './terrain'
 import * as T from 'three'
@@ -130,6 +131,10 @@ export function opposite({
         group,
       )
       slope.rotation.x = side * Math.atan2(h, d / 2)
+      const cap = slope.clone()
+      cap.material = snow
+      cap.position.y += 0.13
+      group.add(cap)
       const wall = mesh(new T.ShapeGeometry(shape), end, group)
       wall.position.x = (side * w) / 2
       wall.rotation.y = (side * Math.PI) / 2
@@ -170,8 +175,7 @@ export function opposite({
   add(3.45, 0.035, 6.6, -3.18, -0.008, 13.8, dirt)
 
   // Roadside shelter, open towards the shop.
-  const teal = flat('#1c9fae'),
-    lining = mat('#aeb5b4', 'roof', 1)
+  const lining = mat('#aeb5b4', 'roof', 1)
   const sx = -10.1,
     sz = 17.45
   add(3.72, 0.085, 1.97, sx, 0.045, sz, concrete)
@@ -231,17 +235,18 @@ export function opposite({
       sx,
       0.99 + 1.57 * Math.cos(a),
       sz + 1.57 * Math.sin(a),
-      teal,
+      snow,
     ).rotation.x = a
   }
-  for (let i = 0; i < 11; i++) {
+  // Leave two bays open towards the playground.
+  for (let i = 2; i < 11; i++) {
     const x = -25 + i * 1.81
     add(0.043, 0.87, 0.043, x, 0.43, 16, charcoal)
     if (i < 10)
       for (const angle of [-0.39, 0.39])
         add(1.95, 0.029, 0.03, x + 0.905, 0.44, 16, charcoal).rotation.z = angle
   }
-  footprint(-15.95, 16, 18.1, 0.05)
+  footprint(-14.14, 16, 14.48, 0.05)
 
   // Layered sprays of leaves on branching trunks.
   const spray = surface('transparent', (c) => {
@@ -250,7 +255,7 @@ export function opposite({
         d = Math.sqrt(r()) * 221,
         x = 256 + d * Math.cos(a),
         y = 256 + d * Math.sin(a)
-      c.fillStyle = 'hsl(79, 35%, ' + (17 + r() * 27 + (512 - y) * 0.028) + '%)'
+      c.fillStyle = 'hsl(209, 19%, ' + (56 + r() * 29 + (512 - y) * 0.028) + '%)'
       for (let j = 0; j < 10; j++) {
         c.beginPath()
         c.ellipse(x + r() * 42 - 21, y + r() * 42 - 21, 3 + r() * 5, 2 + r() * 2, r() * 3, 0, 6.29)

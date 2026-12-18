@@ -1,3 +1,4 @@
+import { createBear } from './Bear'
 import { forestImpacts, type Ground } from './Impacts'
 import { createWildlife } from './Wildlife'
 import { createPack } from './Pack'
@@ -85,6 +86,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     new T.Vector3(doorX - 8.5, 2.7, doorZ - 9.64),
   )
   const impacts = forestImpacts(scene, ground, software)
+  const bear = createBear(scene, ground, impacts.blood)
   const wildlife = createWildlife(scene, trees, ground)
   const pack = createPack(scene, doorX, free, cabin.openDoor, impacts.blood, ground)
   const camp = createCamp(scene, bike, doorX, trees, free)
@@ -179,6 +181,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     hunt.returnToVillage()
     reply = ''
     sky.intensity = software ? 1.65 : 0.94
+    bear.reset()
     impacts.reset()
     wildlife.reset()
     pack.reset()
@@ -207,6 +210,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   }
   function reset(camera: T.PerspectiveCamera) {
     sky.intensity = software ? 1.65 : 0.94
+    bear.reset()
     impacts.reset()
     wildlife.reset()
     pack.reset()
@@ -248,6 +252,10 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         camera.rotation.set(pitch, yaw, 0, 'YXZ')
         return { yaw, pitch, near: false, label: null, hint: pack.hint(p, yaw) }
       }
+    }
+    if (bear.falling) {
+      snowfall?.(p, dt)
+      return bear.fall(camera, dt)
     }
     range.updateVisibility(p)
     const distance = Math.hypot(p.x - doorX, p.z - doorZ)
@@ -348,6 +356,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       if (clear(x, p.z)) p.x = x
       if (clear(p.x, z)) p.z = z
     }
+    if (bear.advance(dt, b, riding ? speed : 0, camera, yaw)) {
+      riding = false
+      speed = 0
+      return bear.fall(camera, 0)
+    }
     snowfall?.(p, dt)
     const vibration = riding ? speed * 0.00065 * Math.sin(performance.now() * 0.012) : 0
     camera.rotation.set(pitch + vibration, yaw, vibration * 0.45, 'YXZ')
@@ -435,17 +448,17 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return pack.active
     },
     build(camera: T.PerspectiveCamera, yaw: number) {
-      return !inside && !riding && !pack.active && camp.build(camera.position, yaw)
+      return !bear.falling && !inside && !riding && !pack.active && camp.build(camera.position, yaw)
     },
     reload: range.reload,
     get holdingAxe() {
       return holdingAxe
     },
     get canEquip() {
-      return !inside && !riding && !pack.rescuing && !pack.speaking
+      return !bear.falling && !inside && !riding && !pack.rescuing && !pack.speaking
     },
     equip(slot: 'gun' | 'axe') {
-      if (inside || riding || pack.rescuing) return
+      if (bear.falling || inside || riding || pack.rescuing) return
       if (slot === 'axe' && camp.axe) {
         if (range.mode === 'hands') range.pocket()
         holdingAxe = !holdingAxe
@@ -499,7 +512,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       }
     },
     drop(camera: T.PerspectiveCamera) {
-      if (inside || riding) return
+      if (bear.falling || inside || riding) return
       const p = camera.position.clone()
       const forward = camera.getWorldDirection(new T.Vector3())
       forward.y = 0

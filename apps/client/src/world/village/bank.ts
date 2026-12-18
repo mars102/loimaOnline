@@ -1,3 +1,4 @@
+import { snow } from './winter'
 import type { VillageKit, BoxArgs } from './types'
 import * as T from 'three'
 
@@ -119,6 +120,7 @@ export function makeBank({
     const panel = mesh(new T.ShapeGeometry(end), brick, g)
     panel.position.set(s * 7, 3.25, 0)
     panel.rotation.y = (s * Math.PI) / 2
+    add(14.62, 0.14, 5.96, 0, 4.54, s * 2.6, snow).rotation.x = s * Math.atan2(2.4, 5.2)
     add(14.55, 0.1, 5.91, 0, 4.42, s * 2.6, zinc).rotation.x = s * Math.atan2(2.4, 5.2)
     add(0.13, 1.86, 2.14, s * 7, 1.62, 0, white)
     add(0.14, 1.68, 1.94, s * 7.02, 1.62, 0, glass)
@@ -141,6 +143,7 @@ export function makeBank({
   add(0.94, 2.19, 0.08, door, 1.38, 5.19, iron)
   add(0.75, 2, 0.08, door, 1.4, 5.25, flat('#11191c'))
   add(0.045, 0.35, 0.08, door + 0.31, 1.36, 5.31, white)
+  add(2.4, 0.09, 1.49, door, 3.04, 5.61, snow).rotation.x = 0.17
   add(2.38, 0.13, 1.47, door, 2.94, 5.61, zinc).rotation.x = 0.17
   for (const side of [-1, 1]) {
     add(0.21, 2.59, 0.23, door + side, 1.55, 5.95, white)

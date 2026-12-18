@@ -1,3 +1,4 @@
+import { snow } from './winter'
 import type { VillageKit, BoxArgs } from './types'
 import { yardHeight, drop } from './terrain'
 import * as T from 'three'
@@ -95,7 +96,7 @@ export function makeShop({
     const pos = sheet.attributes.position
     for (let i = 0; i < pos.count; i++) pos.setZ(i, 0.029 * Math.cos(((i % 961) * Math.PI) / 4))
     sheet.computeVertexNormals()
-    const roof = mesh(sheet, slate, g)
+    const roof = mesh(sheet, snow, g)
     slate.side = T.DoubleSide
     roof.position.set(0, 4.775, side * 2.22)
     roof.rotation.x = -Math.PI / 2 + side * Math.atan2(3.35, 4.44)

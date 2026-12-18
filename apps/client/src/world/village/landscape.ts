@@ -70,12 +70,12 @@ export function landscape(scene: T.Scene, grass: T.MeshStandardMaterial, sun: T.
         vec3 d=normalize(ray);
         float h=max(d.y,0.);
         float glow=max(0.,dot(d,sunDir));
-        vec3 sky=mix(vec3(.86,.91,.94),vec3(.20,.46,.82),pow(h,.48));
+        vec3 sky=mix(vec3(.86,.91,.94),vec3(.37,.54,.73),pow(h,.48));
         vec2 uv=.19*d.xz/(h+.08);
         vec2 cloud=texture2D(clouds,uv).rg;
         float density=cloud.r+.22*(texture2D(clouds,uv*3.7).g-.5);
         vec3 light=mix(vec3(.68,.76,.85),vec3(1.,.99,.96),clamp(.65+3.*(cloud.g-cloud.r),0.,1.));
-        sky=mix(sky,light,smoothstep(.57,.74,density)*smoothstep(.015,.22,h));
+        sky=mix(sky,light,smoothstep(.44,.68,density)*smoothstep(.015,.22,h));
         sky+=vec3(1.,.87,.63)*(.23*pow(glow,12.)+.65*pow(glow,380.));
         gl_FragColor=vec4(sky,1.);
       }`,
@@ -88,24 +88,24 @@ export function landscape(scene: T.Scene, grass: T.MeshStandardMaterial, sun: T.
   grass.map = canvasMap(size, (c) => {
     const pixels = c.createImageData(size, size)
     for (let i = 0; i < field.length; i++) {
-      const tone = field[i] * 57 + (random() - 0.5) * 53
-      pixels.data.set([99 + tone, 126 + tone * 0.85, 55 + tone * 0.46, 255], i * 4)
+      const tone = field[i] * 30 + (random() - 0.5) * 23
+      pixels.data.set([215 + tone, 228 + tone, 242 + tone, 255], i * 4)
     }
     c.putImageData(pixels, 0, 0)
     for (let i = 0; i < 35000; i++) {
-      c.fillStyle = i % 2 ? '#e4da8190' : '#2e431591'
+      c.fillStyle = i % 2 ? '#ffffff65' : '#849cc024'
       c.fillRect(random() * 512, random() * 512, 1, random() * 5)
     }
   })
   grass.map.repeat.set(78, 78)
   grass.map.anisotropy = 4
-  grass.map.userData.base = '#657b38'
+  grass.map.userData.base = '#d7e4f2'
 
   const forest = canvasMap(1024, (c) => {
     for (let i = 0; i < 760; i++) {
       const x = random() * 1024,
         top = 285 + 55 * Math.sin(x * 0.019) + random() * 214
-      c.fillStyle = 'hsl(105,20%,' + (18 + random() * 15) + '%)'
+      c.fillStyle = 'hsl(210,18%,' + (18 + random() * 15) + '%)'
       c.beginPath()
       c.moveTo(x, top)
       c.lineTo(x - 14, top + 345)
@@ -132,7 +132,7 @@ export function foliage() {
         y = 256 + radius * Math.sin(angle)
       const value = 32 + random() * 47 + (1 - y / 512) * 22
       for (let j = 0; j < 14; j++) {
-        c.fillStyle = 'hsl(66,21%,' + (value + random() * 9) + '%)'
+        c.fillStyle = 'hsl(208,12%,' + (value + random() * 9) + '%)'
         c.beginPath()
         c.ellipse(
           x + random() * 44 - 22,
