@@ -1,3 +1,6 @@
+import { createPack } from './Pack'
+import { createCamp } from './Camp'
+import { Scene, Group, Vector3 } from 'three'
 import { Hunt } from '../../systems/Hunt'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PerspectiveCamera } from 'three'
@@ -141,7 +144,9 @@ it('carries one gun, hits cans, reloads and awards the stag achievement', () => 
   expect(new Hunt().inventory).toBe('call')
   expect(forest.summoned).toBe(false)
   tick(0, 0, true)
+  const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0)
   forest.huntAction()
+  rng.mockRestore()
   expect(forest.summoned).toBe(true)
   expect(stag.visible).toBe(false)
   forest.pocket()
@@ -149,10 +154,89 @@ it('carries one gun, hits cans, reloads and awards the stag achievement', () => 
   tick(0, 0)
   tick(0, 0)
   expect(stag.visible).toBe(true)
-  camera.position.set(6.7, 1.69, -80)
+  camera.position.set(stag.position.x, 1.69, stag.position.z + 2.5)
   camera.lookAt(stag.position.x, 1.25, stag.position.z)
   forest.fire(camera)
   expect(forest.celebrating).toBe(true)
+  expect(forest.battle).toBe(true)
+  for (let i = 0; i < 7; i++) tick(0, 0)
+  const wolves = forest.scene.children.filter((c) => c.name === 'Wolf' && c.visible)
+  expect(wolves).toHaveLength(3)
+  wolves[0].position.copy(camera.position)
+  wolves[0].position.y = 0.2
+  wolves[0].position.z -= 2
+  camera.lookAt(wolves[0].position.x, 1, wolves[0].position.z)
+  forest.fire(camera)
+  expect(wolves[0].visible).toBe(false)
   expect(storage.get('loima.achievement.stag')).toBe('1')
   expect(createForest(false, 'test.wav').achievement).toBe(true)
+})
+
+it('ends after three waves or sends Лёха to rescue the player', () => {
+  const scene = new Scene()
+  const pack = createPack(scene, 0, () => true)
+  const p = new Vector3(0, 1.69, -75)
+  pack.start()
+  for (const count of [3, 4, 5]) {
+    pack.update(p, 3.1)
+    expect(pack.targets).toHaveLength(count)
+    for (const wolf of pack.targets) expect(pack.hit(wolf.children[0])).toBe(true)
+    pack.update(p, 0.05)
+  }
+  expect(pack.active).toBe(false)
+  expect(pack.hint(p, 0)).toContain('отбиты')
+  pack.reset()
+  pack.start()
+  for (let i = 0; i < 500 && !pack.rescuing; i++) pack.update(p, 0.05)
+  expect(pack.rescuing).toBe(true)
+  expect(scene.getObjectByName('Лёха')?.visible).toBe(true)
+  for (let i = 0; i < 100; i++) pack.update(p, 0.05)
+  expect(pack.targets).toHaveLength(0)
+  expect(pack.hint(p, 0)).toContain('устал')
+})
+it('uses one log per tree and three per campfire, disables the damaged bike', () => {
+  const scene = new Scene(),
+    bike = new Group()
+  const camp = createCamp(
+    scene,
+    bike,
+    0,
+    [4, 8, 12].map((x) => ({ x, z: 10, size: 1 })),
+    () => true,
+  )
+  const p = new Vector3(3, 1.69, -80)
+  expect(camp.interact(p)).toBe(true)
+  expect(camp.axe).toBe(true)
+  for (const x of [4, 8, 12]) {
+    expect(camp.build(p, 0)).toBe(false)
+    p.set(x, 1.69, 11)
+    expect(camp.interact(p)).toBe(true)
+    expect(camp.interact(p)).toBe(false)
+  }
+  expect(camp.wood).toBe(3)
+  expect(camp.build(p, 0)).toBe(true)
+  expect(camp.wood).toBe(0)
+  expect(camp.campfire).toBe(true)
+  camp.hitBike(p)
+  expect(camp.broken).toBe(true)
+  expect(camp.burning).toBe(false)
+  camp.hitBike(p)
+  expect(camp.burning).toBe(true)
+  camp.reset()
+  expect(camp.broken || camp.burning || camp.campfire || camp.axe).toBe(false)
+})
+
+it('keeps the cost of eaten supplies after reloading', () => {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key),
+    setItem: (key: string, v: string) => storage.set(key, v),
+  })
+  const hunt = new Hunt()
+  expect(hunt.buyCan()).toBe(true)
+  expect(hunt.eat()).toBe(true)
+  expect(hunt.eat()).toBe(false)
+  const next = new Hunt()
+  expect(next.cannedFood).toBe(0)
+  expect(next.balance).toBe(425)
 })

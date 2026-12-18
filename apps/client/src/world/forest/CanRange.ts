@@ -231,7 +231,11 @@ export function createRange(scene: T.Scene, x: number, z: number) {
     gun.world.position.set(p.x, height + 0.065, p.z)
     gun.world.visible = true
   }
-  function fire(camera: T.PerspectiveCamera, blocked: (ray: T.Ray, distance: number) => boolean) {
+  function fire(
+    camera: T.PerspectiveCamera,
+    blocked: (ray: T.Raycaster, distance: number) => boolean,
+    onKill: () => void,
+  ) {
     if (mode !== 'hands' || !gun.visible || gun.reloading || cooldown > 0) return
     cooldown = 0.48
     camera.updateMatrixWorld()
@@ -243,7 +247,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       : []
     if (deer.alive) targets.push(deer.root)
     const first = ray.intersectObjects(targets, true)[0]
-    const target = first && !blocked(ray.ray, first.distance) ? first.object : null
+    const target = blocked(ray, first?.distance ?? Infinity) ? null : first?.object
     const hit = cans.find((can) => can.body === target)
     if (hit) {
       hit.age = 0
@@ -251,6 +255,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       if (hits === cans.length) refresh = 4
     } else if (target) {
       deer.fall()
+      onKill()
       notice = 5
       earned = true
       try {

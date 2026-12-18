@@ -78,7 +78,10 @@ export function createStag(scene: T.Scene) {
       oval(leg, black, 0.018, -0.93, 0, 0.073, 0.047, 0.044)
     }
   }
-  let delay = 0
+  let delay = 0,
+    angle = 0,
+    centerX = 0,
+    centerZ = 0
   let time = 0,
     fall = -1
   function update(dt: number) {
@@ -97,12 +100,12 @@ export function createStag(scene: T.Scene) {
     }
     time += dt
     const step = Math.sin(time * 4.6)
-    root.position.set(
-      6.7 + 1.63 * Math.sin(time * 0.49),
-      0,
-      -87.5 + 1.28 * Math.cos(time * 0.49) - 3.5 * (1 - T.MathUtils.smoothstep(time, 0, 3.8)),
-    )
-    root.rotation.y = Math.atan2(1.28 * Math.sin(time * 0.49), 1.63 * Math.cos(time * 0.49))
+    const distance = 2.7 * (1 - T.MathUtils.smoothstep(time, 0, 4))
+    const across = 1.2 * Math.sin(time * 0.6)
+    const x = centerX + distance * Math.cos(angle) - across * Math.sin(angle)
+    const z = centerZ + distance * Math.sin(angle) + across * Math.cos(angle)
+    root.rotation.y = Math.atan2(root.position.z - z, x - root.position.x)
+    root.position.set(x, 0, z)
     body.position.y = 1.25 + 0.018 * Math.abs(step)
     head.rotation.z = -0.11 + 0.13 * Math.cos(time * 1.7)
     legs.forEach((leg, i) => (leg.rotation.z = step * (i === 0 || i === 3 ? 0.24 : -0.24)))
@@ -119,8 +122,11 @@ export function createStag(scene: T.Scene) {
     root,
     update,
     reset,
-    summon() {
+    summon(x: number, z: number, bearing: number) {
       if (delay > 0 || root.visible) return false
+      centerX = x
+      centerZ = z
+      angle = bearing
       delay = 1.35
       return true
     },

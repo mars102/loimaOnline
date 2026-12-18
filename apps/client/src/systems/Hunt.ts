@@ -7,11 +7,14 @@ type Item = 'empty' | 'bottle' | 'call'
 export class Hunt {
   private item: Item = 'empty'
   private cans = 0
+  private eaten = 0
   private asked = false
   constructor() {
     try {
       const count = Number(localStorage.getItem(cansKey))
       if (Number.isInteger(count) && count > 0 && count <= 2) this.cans = count
+      const used = Number(localStorage.getItem('loima.eaten.v1'))
+      if (Number.isInteger(used) && used > 0 && used <= this.cans) this.eaten = used
       const saved = localStorage.getItem(key)
       if (saved === 'bottle' || saved === 'call') this.item = saved
     } catch {
@@ -25,7 +28,17 @@ export class Hunt {
     return 500 - this.cans * canPrice - (this.item === 'empty' ? 0 : bottlePrice)
   }
   get cannedFood() {
-    return this.cans
+    return this.cans - this.eaten
+  }
+  eat() {
+    if (!this.cannedFood) return false
+    this.eaten++
+    try {
+      localStorage.setItem('loima.eaten.v1', String(this.eaten))
+    } catch {
+      /* Session only. */
+    }
+    return true
   }
   buyCan() {
     // Reserve enough for the quest until the bottle is bought.

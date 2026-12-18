@@ -153,6 +153,19 @@ function setForest(enabled: boolean) {
 }
 function updateForest(f: number, r: number, dt: number) {
   const state = forest.update(camera, yaw, pitch, f, r, dt, keys.delete('KeyE'))
+  session.wood = forest.wood
+  session.axe = forest.axe
+  session.canBuild = !state.riding && !forest.indoors && !forest.battle && forest.wood >= 3
+  session.health = forest.health
+  session.food = hunt.cannedFood
+  if (session.bag)
+    session.supplies = [
+      hunt.inventory === 'call' ? 'Манок' : hunt.inventory === 'bottle' ? 'Водка «Талка»' : '',
+      hunt.cannedFood ? 'Консервы × ' + hunt.cannedFood : '',
+      forest.hasGun ? 'Двустволка' : '',
+      forest.axe ? 'Топор' : '',
+    ].filter(Boolean)
+
   session.huntLabel = forest.huntLabel
   if (!forest.shooting && session.aiming) aim(false)
   session.shooting = forest.shooting
@@ -172,6 +185,25 @@ function updateForest(f: number, r: number, dt: number) {
   session.hint = hint
 }
 // Keep audio playback in the original click/keyboard activation.
+export function backpack(action: 'close' | 'build' | 'eat' | 'equip' = 'close') {
+  if (!inForest) return
+  if (session.bag) {
+    session.bag = false
+    if (action === 'eat') forest.eat()
+    if (action === 'equip' && forest.carrying) forest.pocket()
+    if (action === 'build' && session.canBuild) forest.build(camera, yaw)
+    start()
+    updateForest(0, 0, 0)
+    redraw = true
+  } else if (active && !forest.rescuing) {
+    session.bag = true
+    updateForest(0, 0, 0)
+    active = false
+    keys.clear()
+    drag = null
+    document.exitPointerLock?.()
+  }
+}
 export function interact() {
   if (!active || !inForest) return
   keys.add('KeyE')
@@ -281,6 +313,14 @@ $('full').onclick = async () => {
 const canvas: HTMLCanvasElement = renderer.domElement
 const motion = setupControls(keys)
 document.addEventListener('keydown', (e) => {
+  if (session.bag) {
+    if (!e.repeat && (e.code === 'KeyI' || e.code === 'Escape')) backpack()
+    return
+  }
+  if (inForest && e.code === 'KeyI') {
+    if (!e.repeat) backpack()
+    return
+  }
   if (session.shopping) {
     if (e.code === 'Escape' && !e.repeat) closeCounter()
     return
@@ -471,7 +511,12 @@ function frame(now: number) {
   if (
     (inForest &&
       active &&
-      (renderer instanceof T.WebGLRenderer || forest.indoors || forest.shooting)) ||
+      (renderer instanceof T.WebGLRenderer ||
+        forest.indoors ||
+        forest.shooting ||
+        forest.battle ||
+        forest.burning ||
+        forest.campfire)) ||
     redraw ||
     !lastView.equals(camera.matrix)
   ) {

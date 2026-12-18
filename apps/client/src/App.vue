@@ -55,6 +55,7 @@ onMounted(async () => {
   </button>
   <ShopCounter v-if="session.shopping && game" :game="game" />
   <WinterHud
+    @bag="game?.backpack($event)"
     @aim="game?.aim($event)"
     @hunt="game?.huntAction()"
     @weapon="game?.weapon($event)"
