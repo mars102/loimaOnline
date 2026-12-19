@@ -1,3 +1,5 @@
+import { wolfCall } from '../../systems/ForestAudio'
+import { howl } from '../../systems/WolfHowl'
 import { createLyokha } from '../../entities/Lyokha'
 import * as T from 'three'
 import { doorZ } from '../cabin/cabin'
@@ -93,21 +95,7 @@ function soundtrack() {
       void ctx.resume().catch(() => {})
       beat = 0
       next = ctx.currentTime + 1
-      for (const hz of [330, 347, 658]) {
-        const osc = ctx.createOscillator(),
-          gain = ctx.createGain(),
-          t = ctx.currentTime
-        osc.frequency.setValueAtTime(hz * 0.65, t)
-        osc.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.58)
-        osc.frequency.linearRampToValueAtTime(hz * 1.24, t + 1.6)
-        osc.frequency.exponentialRampToValueAtTime(hz * 0.7, t + 2.55)
-        gain.gain.setValueAtTime(0, t)
-        gain.gain.linearRampToValueAtTime(0.105, t + 0.5)
-        gain.gain.linearRampToValueAtTime(0, t + 2.55)
-        osc.connect(gain).connect(ctx.destination)
-        osc.start()
-        osc.stop(t + 2.55)
-      }
+      if (!wolfCall(true)) howl(ctx, ctx.destination, true)
     },
     tick() {
       if (!ctx || ctx.currentTime < next) return

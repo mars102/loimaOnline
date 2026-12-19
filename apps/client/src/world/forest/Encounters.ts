@@ -1,3 +1,4 @@
+import { wolfCall } from '../../systems/ForestAudio'
 import * as T from 'three'
 import { climate } from '../Weather'
 import { crack } from './Lake'
@@ -69,6 +70,7 @@ export function encounters(scene: T.Scene, ground: Ground) {
         eyes.position.copy(p)
         eyes.position.y = 0
         watch = 6
+        wolfCall()
         return 'Между деревьями блеснули глаза…'
       }
       if (delay > 0) return ''

@@ -1,3 +1,5 @@
+import { howl } from './WolfHowl'
+import { climate } from '../world/Weather'
 // Use the same unlocked context as footsteps on mobile.
 function start(ctx: AudioContext) {
   const bus = ctx.createGain(),
@@ -21,11 +23,23 @@ function start(ctx: AudioContext) {
   wind.start()
   let gust = 0,
     call = now + 2,
-    wings = 0
+    wings = 0,
+    nextHowl = now + 7,
+    lastHowl = -Infinity
+  function wolves(close = false) {
+    const t = ctx.currentTime
+    if (!close && t - lastHowl < 14) return
+    howl(ctx, bus, close)
+    lastHowl = t
+    nextHowl = t + (climate.day.value < 0.4 ? 35 : 85) + Math.random() * 36
+    call = Math.max(call, t + 7)
+  }
   return {
     ctx,
+    wolves,
     tick() {
       const t = ctx.currentTime
+      if (t >= nextHowl) wolves()
       if (t > gust) {
         gust = t + 2 + Math.random() * 5
         filter.frequency.setTargetAtTime(250 + Math.random() * 500, t, 1.4)
@@ -83,6 +97,10 @@ export function forestSound(ctx: AudioContext) {
     ambience = start(ctx)
   }
   ambience.tick()
+}
+export function wolfCall(close = false) {
+  ambience?.wolves(close)
+  return !!ambience
 }
 export function flutter() {
   ambience?.flap()
