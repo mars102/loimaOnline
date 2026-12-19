@@ -1,3 +1,4 @@
+import { marketScene } from './marketScene'
 import type { VillageKit } from './types'
 import { elevation } from './terrain'
 import * as T from 'three'
@@ -8,8 +9,9 @@ export function market({
   box,
   flat,
   mat,
+  sign,
   obstacles,
-}: Pick<VillageKit, 'scene' | 'mesh' | 'box' | 'flat' | 'mat' | 'obstacles'>) {
+}: Pick<VillageKit, 'scene' | 'mesh' | 'box' | 'flat' | 'mat' | 'obstacles' | 'sign'>) {
   const road = new T.Group()
   scene.add(road)
   road.position.z = 3.8
@@ -115,21 +117,6 @@ export function market({
     box(1.15, 0.095, 2.63, 1.05, 0.86, z, wood, stall)
     for (const x of [0.61, 1.48])
       for (const a of [-0.87, 0.87]) box(0.08, 0.095, 1.23, x, 0.44, z, wood, stall).rotation.x = a
-    for (let i = 0; i < 4; i++) {
-      const dz = z - 0.96 + i * 0.64
-      box(0.76, 0.19, 0.59, 1.05, 1, dz, wood, stall)
-      for (let j = 0; j < 6; j++)
-        box(
-          0.18,
-          0.13,
-          0.14,
-          0.84 + 0.21 * (j % 3),
-          1.12,
-          dz + (j < 3 ? -0.1 : 0.1),
-          [ivory, silver, canvas][i % 3],
-          stall,
-        )
-    }
   }
   const post = place(-16.5, 6.6, 0.13, 0.13)
   box(0.07, 2.72, 0.07, 0, 1.36, 0, steel, post)
@@ -141,4 +128,5 @@ export function market({
   box(0.42, 0.23, 0.025, 0, 2.67, 0.07, rubber, board)
   box(0.34, 0.1, 0.02, 0, 2.71, 0.09, ivory, board)
   for (const x of [-0.13, 0.13]) box(0.065, 0.065, 0.02, x, 2.54, 0.09, rubber, board)
+  return marketScene(stall, sign)
 }

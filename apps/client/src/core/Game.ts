@@ -1,9 +1,10 @@
+import { createPlayer } from '../entities/Player'
 import { graphics, profiles } from './Graphics'
 import { climate } from '../world/Weather'
 import { weather } from '../world/Weather'
 import { movement, silenceMovement, unlockMovement } from '../systems/MovementAudio'
 import { createShopInterior } from '../world/village/ShopInterior'
-import { Hunt } from '../systems/Hunt'
+import { Hunt, type Garment } from '../systems/Hunt'
 import * as T from 'three'
 import { isQuestEntrance } from '@loima/shared'
 import { compact, setupControls } from './InputManager'
@@ -13,6 +14,7 @@ import {
   renderer,
   resizeView,
   villageWeather,
+  bazaar,
   scene,
   camera,
   shop,
@@ -28,11 +30,36 @@ import {
 import { useSession } from '../stores/session'
 const session = useSession()
 const hunt = new Hunt(true)
+const player = createPlayer(scene, valid, renderer instanceof SoftwareRenderer, () => {
+  redraw = true
+})
+player.dress(hunt.worn)
+if (renderer instanceof SoftwareRenderer) renderer.player = player.body
+export function toggleCamera() {
+  if (inForest || session.insideShop) return
+  session.thirdPerson = !session.thirdPerson
+  redraw = true
+}
+export function dress(name: Garment) {
+  if (!session.shopping || !session.marketOpen || !hunt.dress(name)) return false
+  player.dress(hunt.worn)
+  session.thirdPerson = true
+  redraw = true
+  return true
+}
 const storeDoor = shop.localToWorld(new T.Vector3(7.84, 0, 4.55))
 function shopDistance() {
   return Math.hypot(camera.position.x - storeDoor.x, camera.position.z - storeDoor.z)
 }
 function refreshShop() {
+  if (bazaar.canHit(camera.position)) {
+    session.purchase = 'F · Врезать Коле'
+    return
+  }
+  if (bazaar.canShop(camera.position)) {
+    session.purchase = 'F · Зимняя одежда'
+    return
+  }
   const distance = shopDistance()
   session.purchase = ''
   if (distance > 17 || session.shopping) return
@@ -41,10 +68,18 @@ function refreshShop() {
   else session.purchase = 'Лавка · К двери справа · ' + Math.round(distance) + ' м'
 }
 export function shopStock() {
-  return { payout: hunt.payout, balance: hunt.balance, cans: hunt.cannedFood, item: hunt.inventory }
+  return {
+    market: session.marketOpen,
+    owned: [...hunt.owned],
+    worn: [...hunt.worn],
+    payout: hunt.payout,
+    balance: hunt.balance,
+    cans: hunt.cannedFood,
+    item: hunt.inventory,
+  }
 }
 export function purchase(product: 'can' | 'bottle' | 'sell') {
-  if (!session.shopping) return false
+  if (!session.shopping || session.marketOpen) return false
   if (product === 'sell') return hunt.sell()
   return product === 'can' ? hunt.buyCan() : hunt.buy()
 }
@@ -58,6 +93,7 @@ function shopAction() {
   return 'Подойдите к Вере за прилавком'
 }
 export function closeCounter() {
+  session.marketOpen = false
   session.shopping = false
   start()
 }
@@ -89,6 +125,16 @@ export function huntAction() {
       document.exitPointerLock?.()
       session.shopping = true
     }
+  } else if (bazaar.hit(camera.position)) {
+    session.purchase = ''
+    redraw = true
+  } else if (bazaar.canShop(camera.position)) {
+    keys.clear()
+    active = false
+    drag = null
+    document.exitPointerLock?.()
+    session.shopping = true
+    session.marketOpen = true
   } else if (shopDistance() < 3.2) {
     interior ??= createShopInterior()
     outside.copy(camera.position)
@@ -428,6 +474,7 @@ document.addEventListener('keydown', (e) => {
   if (!session.insideShop && e.code === 'KeyM') $('mapToggle').click()
   if (started && $('about').classList.contains('hidden')) {
     active = true
+    if (e.code === 'KeyV' && !e.repeat) toggleCamera()
     if (e.code === 'KeyL' && !e.repeat) session.torch = !session.torch
     if (e.code === 'KeyF') {
       if (!e.repeat) huntAction()
@@ -609,6 +656,9 @@ function frame(now: number) {
       }
     }
     const distance = Math.hypot(camera.position.x - oldX, camera.position.z - oldZ)
+    if (session.thirdPerson && !session.insideShop && !inForest && !wasForest) {
+      player.move(camera.position.x - oldX, camera.position.z - oldZ, dt)
+    }
     graphics.sample(ms, session.quality === 'auto' && !document.hidden && distance > 0.0001)
     if (wasForest !== inForest || (inForest && (wasInside !== forest.indoors || forest.rescuing))) {
       silenceMovement()
@@ -645,6 +695,17 @@ function frame(now: number) {
               ? 'Улица На Лальск'
               : 'Центр Лоймы'
   }
+  if (
+    bazaar.update(
+      now,
+      camera.position,
+      active && started && !inForest && !session.insideShop,
+      renderer instanceof SoftwareRenderer,
+    )
+  ) {
+    if (renderer instanceof SoftwareRenderer) renderer.invalidate()
+    redraw = true
+  }
   camera.updateMatrix()
   if (
     (inForest &&
@@ -661,9 +722,10 @@ function frame(now: number) {
     !lastView.equals(camera.matrix)
   ) {
     if (!inForest && !session.insideShop) villageWeather(camera)
+    const view = player.view(camera, session.thirdPerson && !session.insideShop && !inForest)
     renderer.render(
       session.insideShop && interior ? interior : inForest ? forest.scene : scene,
-      camera,
+      view,
     )
     rendered++
     lastView.copy(camera.matrix)

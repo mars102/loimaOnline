@@ -112,3 +112,41 @@ test('rotating a phone releases movement and keeps forest controls tappable', as
     await page.close()
   }
 })
+
+test('keeps WebGL textures when the browser rejects antialiasing', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(fn, canvas, args) {
+        if (args[0] === 'webgl2' && args[1]?.antialias) return null
+        return Reflect.apply(fn, canvas, args)
+      },
+    })
+  })
+  await page.goto('/')
+  await expect(page.locator('#start')).toContainText('Начать прогулку', { timeout: 30000 })
+  await expect(page.locator('#err')).toBeEmpty()
+  expect(
+    await page
+      .locator('#world canvas')
+      .evaluate(
+        (el) => (el as HTMLCanvasElement).getContext('webgl2')?.getContextAttributes()?.antialias,
+      ),
+  ).toBe(false)
+})
+
+test('third person loads the face only when needed and switches back', async ({ page }) => {
+  const assets = new Set<string>()
+  page.on('response', (response) => {
+    if (response.ok() && /\/(LeePerrySmith|Map-COL)-/.test(response.url()))
+      assets.add(response.url())
+  })
+  await page.goto('/')
+  await page.locator('#start').click()
+  await expect(page.locator('#intro')).toBeHidden({ timeout: 30000 })
+  expect(assets.size).toBe(0)
+  await page.keyboard.press('v')
+  await expect(page.locator('#viewMode')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => assets.size).toBe(2)
+  await page.keyboard.press('v')
+  await expect(page.locator('#viewMode')).toHaveAttribute('aria-pressed', 'false')
+})

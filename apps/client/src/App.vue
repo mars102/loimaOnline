@@ -48,6 +48,16 @@ onMounted(async () => {
     </div>
     <div class="tools">
       <button
+        v-if="!session.insideShop"
+        id="viewMode"
+        type="button"
+        :aria-pressed="session.thirdPerson"
+        title="Сменить вид (V)"
+        @click="game?.toggleCamera()"
+      >
+        {{ session.thirdPerson ? '1-е' : '3-е' }}<span> лицо</span>
+      </button>
+      <button
         id="torch"
         type="button"
         aria-label="Фонарик"
@@ -83,6 +93,7 @@ onMounted(async () => {
   >
     {{ session.purchase }}
   </button>
+  <output id="marketSpeech" aria-live="polite"></output>
   <ShopCounter v-if="session.shopping && game" :game="game" />
   <WinterHud
     @bag="game?.backpack($event)"
@@ -177,7 +188,57 @@ onMounted(async () => {
         target="_blank"
         rel="noopener"
         >Открыть исходную карту</a
+      ><a href="./licenses/LeePerrySmith.txt" target="_blank" rel="noopener"
+        >3D-скан лица · Lee Perry-Smith (CC BY 3.0)</a
       ><button id="resume" class="primary">Вернуться к прогулке</button>
     </section>
   </div>
 </template>
+
+<style scoped>
+:global(body.forest #viewMode) {
+  display: none;
+}
+@media (max-width: 820px) {
+  #viewMode {
+    position: fixed;
+    left: 12px;
+    top: 76px;
+    padding: 0;
+  }
+}
+#marketSpeech:not(:empty) {
+  position: fixed;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(90vw, 540px);
+  background: #11201bea;
+  color: #fff5da;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-size: clamp(14px, 2vw, 18px);
+  text-align: center;
+  z-index: 12;
+  pointer-events: none;
+}
+@media (pointer: coarse), (max-width: 820px), (max-height: 520px) {
+  #viewMode {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  #marketSpeech:not(:empty) {
+    top: calc(126px + env(safe-area-inset-top));
+    max-width: 80vw;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #marketSpeech:not(:empty) {
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    max-width: 50vw;
+    font-size: 13px;
+  }
+}
+</style>

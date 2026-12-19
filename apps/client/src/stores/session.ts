@@ -13,6 +13,8 @@ export const useSession = defineStore('session', {
     notice: '',
     insideShop: false,
     shopping: false,
+    marketOpen: false,
+    thirdPerson: false,
     purchase: '',
     huntLabel: '',
     bag: false,

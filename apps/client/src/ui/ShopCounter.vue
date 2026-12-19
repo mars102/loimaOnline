@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { bottlePrice, canPrice } from '../systems/Hunt'
+import { bottlePrice, canPrice, wardrobe, type Garment } from '../systems/Hunt'
 const props = defineProps<{
-  game: Pick<typeof import('../core/Game'), 'shopStock' | 'purchase' | 'closeCounter'>
+  game: Pick<typeof import('../core/Game'), 'shopStock' | 'purchase' | 'dress' | 'closeCounter'>
 }>()
 const stock = ref(props.game.shopStock())
-const greeting = ref('Здравствуйте! Что вам дать?')
+const greeting = ref(
+  stock.value.market ? 'Зимняя одежда · Покупку сразу примерим' : 'Здравствуйте! Что вам дать?',
+)
+function dress(name: Garment) {
+  const ok = props.game.dress(name)
+  stock.value = props.game.shopStock()
+  greeting.value = ok
+    ? (stock.value.worn.includes(name) ? 'Надето · ' : 'Снято · ') + name
+    : 'Недостаточно денег'
+}
 const dialog = ref<{ showModal(): void }>()
 onMounted(() => dialog.value?.showModal())
 function buy(product: 'can' | 'bottle' | 'sell') {
@@ -21,37 +30,66 @@ function buy(product: 'can' | 'bottle' | 'sell') {
 }
 </script>
 <template>
-  <dialog ref="dialog" aria-label="Магазин-лавка" @cancel.prevent="game.closeCounter()">
+  <dialog
+    ref="dialog"
+    :aria-label="stock.market ? 'Зимняя одежда' : 'Магазин-лавка'"
+    @cancel.prevent="game.closeCounter()"
+  >
     <div class="checkout">
       <strong aria-live="polite">{{ greeting }}</strong>
-      <p>
-        {{ stock.balance }} ₽ · В рюкзаке — консервы × {{ stock.cans
-        }}{{ stock.item === 'bottle' ? ' · Талка' : stock.item === 'call' ? ' · Манок' : '' }}
-      </p>
-      <button v-if="stock.payout" @click="buy('sell')">
-        Продать всю добычу · {{ stock.payout }} ₽
-      </button>
-      <div class="goods">
-        <button :disabled="stock.item !== 'empty'" @click="buy('bottle')">
-          Водка «Талка»<br />{{
-            stock.item === 'empty'
-              ? 'Купить · ' + bottlePrice + ' ₽'
-              : stock.item === 'call'
-                ? 'Обменяли на манок'
-                : 'В рюкзаке'
-          }}
+      <template v-if="stock.market">
+        <p>В кошельке {{ stock.balance }} ₽</p>
+        <div class="goods">
+          <button
+            v-for="c in wardrobe"
+            :key="c.name"
+            :disabled="
+              !stock.owned.includes(c.name) &&
+              stock.balance < c.price + (stock.item === 'empty' ? bottlePrice : 0)
+            "
+            @click="dress(c.name)"
+          >
+            {{ c.name }}<br />{{
+              stock.worn.includes(c.name)
+                ? 'Снять'
+                : stock.owned.includes(c.name)
+                  ? 'Надеть'
+                  : c.price + ' ₽ · Купить'
+            }}
+          </button>
+        </div>
+        <small>Чтобы заработать, продайте добычу в лавке.</small>
+      </template>
+      <template v-else>
+        <p>
+          {{ stock.balance }} ₽ · В рюкзаке — консервы × {{ stock.cans
+          }}{{ stock.item === 'bottle' ? ' · Талка' : stock.item === 'call' ? ' · Манок' : '' }}
+        </p>
+        <button v-if="stock.payout" @click="buy('sell')">
+          Продать всю добычу · {{ stock.payout }} ₽
         </button>
-        <button
-          :disabled="stock.balance < canPrice + (stock.item === 'empty' ? bottlePrice : 0)"
-          @click="buy('can')"
-        >
-          Консервы<br />{{
-            stock.balance < canPrice + (stock.item === 'empty' ? bottlePrice : 0)
-              ? 'Лимит на прогулку'
-              : 'Купить · ' + canPrice + ' ₽'
-          }}
-        </button>
-      </div>
+        <div class="goods">
+          <button :disabled="stock.item !== 'empty'" @click="buy('bottle')">
+            Водка «Талка»<br />{{
+              stock.item === 'empty'
+                ? 'Купить · ' + bottlePrice + ' ₽'
+                : stock.item === 'call'
+                  ? 'Обменяли на манок'
+                  : 'В рюкзаке'
+            }}
+          </button>
+          <button
+            :disabled="stock.balance < canPrice + (stock.item === 'empty' ? bottlePrice : 0)"
+            @click="buy('can')"
+          >
+            Консервы<br />{{
+              stock.balance < canPrice + (stock.item === 'empty' ? bottlePrice : 0)
+                ? 'Лимит на прогулку'
+                : 'Купить · ' + canPrice + ' ₽'
+            }}
+          </button>
+        </div>
+      </template>
       <small v-if="stock.item === 'empty'"
         >{{ bottlePrice }} ₽ отложено на «Талку» для обмена на манок</small
       >

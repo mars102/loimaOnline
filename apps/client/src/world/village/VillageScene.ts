@@ -17,14 +17,29 @@ import * as T from 'three'
 import { makeShop } from './shop'
 import { useSession } from '../../stores/session'
 const $ = (id: string) => document.getElementById(id)!
-let renderer: T.WebGLRenderer | InstanceType<typeof SoftwareRenderer>
-try {
-  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-} catch {
-  renderer = new SoftwareRenderer(() => ({ scene, treePositions, ground, glass, trim }))
+function createRenderer(): T.WebGLRenderer | SoftwareRenderer {
+  // A failed multisampled context can still leave WebGL 2 available on a fresh canvas.
+  for (const antialias of [true, false]) {
+    const canvas = document.createElement('canvas')
+    canvas.addEventListener('webglcontextcreationerror', (event) => {
+      console.warn('WebGL 2', (event as WebGLContextEvent).statusMessage)
+    })
+    try {
+      const context = canvas.getContext('webgl2', {
+        antialias,
+        powerPreference: antialias ? 'high-performance' : 'default',
+        alpha: false,
+      })
+      if (context) return new T.WebGLRenderer({ canvas, context, antialias })
+    } catch (error) {
+      console.warn('Ошибка запуска WebGL 2', { antialias, error })
+    }
+  }
   useSession().notice =
-    'Включена совместимая графика. Для более детального изображения используйте браузер с WebGL.'
+    'WebGL 2 недоступен. Включена упрощённая графика без текстур. Проверьте аппаратное ускорение в браузере.'
+  return new SoftwareRenderer(() => ({ scene, treePositions, ground, glass, trim }))
 }
+const renderer = createRenderer()
 if (renderer instanceof T.WebGLRenderer) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
@@ -552,7 +567,7 @@ vergeGeo.setAttribute('position', new T.Float32BufferAttribute(vergeVertices, 3)
 vergeGeo.setAttribute('color', new T.Float32BufferAttribute(vergeColors, 3))
 mesh(vergeGeo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })).castShadow =
   false
-market({ scene, mesh, box, flat, mat, obstacles })
+export const bazaar = market({ scene, sign, mesh, box, flat, mat, obstacles })
 street({ scene, mesh, box, mat, flat, buildings, obstacles })
 house(20, -39, 13, 8, 3.15, -0.12, wood, rust, { hip: false, chimney: true })
 house(20, -51, 10, 9, 3, 0.18, wood, grey, {})

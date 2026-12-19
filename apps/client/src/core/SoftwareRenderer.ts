@@ -32,6 +32,8 @@ export class SoftwareRenderer {
   capabilities = { getMaxAnisotropy: () => 1 }
   setSize: (w: number, h: number) => void
   render: (sc: T.Scene, cam: T.PerspectiveCamera) => void
+  player?: T.Group
+  invalidate: () => void
   constructor(getWorld: () => World) {
     const canvas = document.createElement('canvas'),
       ctx = canvas.getContext('2d', { alpha: false })!
@@ -42,6 +44,9 @@ export class SoftwareRenderer {
     }
     let faces: Face[] | null = null,
       cachedScene: T.Scene
+    this.invalidate = () => {
+      faces = null
+    }
     const rgb = (m: T.Material & { color?: T.Color; map?: T.Texture | null }) => {
       if (m.map?.userData?.base) return m.map.userData.base
       return '#' + (m.color?.getHexString() || '9b9985')
@@ -77,10 +82,8 @@ export class SoftwareRenderer {
         faces = null
         cachedScene = sc
       }
-      if (!faces) {
-        sc.updateMatrixWorld(true)
-        faces = []
-        sc.traverseVisible((m) => {
+      const collect = (root: T.Object3D, target: Face[]) => {
+        root.traverseVisible((m) => {
           if (!(m instanceof T.Mesh) || Array.isArray(m.material)) return
           if (
             sc !== scene &&
@@ -114,7 +117,7 @@ export class SoftwareRenderer {
               v = new T.Vector3(C[0] - A[0], C[1] - A[1], C[2] - A[2])
             const n = u.cross(v).normalize()
             const light = 0.8 + 0.3 * Math.max(0, n.dot(new T.Vector3(-0.48, 0.78, 0.4)))
-            faces!.push({
+            target.push({
               p: [A, B, C],
               c: shade(col, light),
               n: [n.x, n.y, n.z],
@@ -124,6 +127,20 @@ export class SoftwareRenderer {
             })
           }
         })
+      }
+      const player = sc === scene ? this.player : undefined
+      if (!faces) {
+        sc.updateMatrixWorld(true)
+        faces = []
+        const visible = player?.visible
+        if (player) player.visible = false
+        collect(sc, faces)
+        if (player) player.visible = !!visible
+      }
+      const staticCount = faces.length
+      if (player?.visible) {
+        player.updateMatrixWorld(true)
+        collect(player, faces)
       }
       const cy = Math.cos(cam.rotation.y),
         sy = Math.sin(cam.rotation.y),
@@ -199,6 +216,7 @@ export class SoftwareRenderer {
           s,
         })
       }
+      faces.length = staticCount
       if (sc === scene)
         for (let i = 0; i < treePositions.length; i++) {
           const [x, z] = treePositions[i],

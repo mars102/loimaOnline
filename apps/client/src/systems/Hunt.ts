@@ -1,6 +1,12 @@
 import { outdoorAudio } from './MovementAudio'
 export const bottlePrice = 350
 export const canPrice = 75
+export const wardrobe = [
+  { name: 'Варежки', price: 60 },
+  { name: 'Носки', price: 40 },
+  { name: 'Шуба', price: 150 },
+] as const
+export type Garment = (typeof wardrobe)[number]['name']
 type Item = 'empty' | 'bottle' | 'call'
 
 export const species = ['Окунь', 'Щука', 'Плотва', 'Лещ'] as const
@@ -11,6 +17,20 @@ export class Hunt {
   catchCounts: Record<Fish, number> = { Окунь: 0, Щука: 0, Плотва: 0, Лещ: 0 }
   get fish() {
     return species.reduce((n, k) => n + this.catchCounts[k], 0)
+  }
+  readonly owned = new Set<Garment>()
+  readonly worn = new Set<Garment>()
+  dress(name: Garment) {
+    const c = wardrobe.find((g) => g.name === name)
+    if (!c) return false
+    if (!this.owned.has(name)) {
+      if (this.balance < c.price + (this.item === 'empty' ? bottlePrice : 0)) return false
+      this.owned.add(name)
+    }
+    if (this.worn.has(name)) this.worn.delete(name)
+    else this.worn.add(name)
+    this.save()
+    return true
   }
   private earnings = 0
   get payout() {
@@ -68,6 +88,11 @@ export class Hunt {
           this.catchCounts.Окунь = data.fish
         for (const key of ['meat', 'pelts', 'earnings'] as const)
           if (Number.isSafeInteger(data[key]) && data[key] >= 0) this[key] = data[key]
+        for (const { name } of wardrobe) {
+          if (!Array.isArray(data.owned) || !data.owned.includes(name)) continue
+          this.owned.add(name)
+          if (Array.isArray(data.worn) && data.worn.includes(name)) this.worn.add(name)
+        }
         this.item = data.item
         this.cans = data.cans
         this.eaten = data.eaten
@@ -86,6 +111,8 @@ export class Hunt {
           catchCounts: this.catchCounts,
           meat: this.meat,
           pelts: this.pelts,
+          owned: [...this.owned],
+          worn: [...this.worn],
           earnings: this.earnings,
           item: this.item,
           cans: this.cans,
@@ -107,7 +134,13 @@ export class Hunt {
     return this.item
   }
   get balance() {
-    return 500 + this.earnings - this.cans * canPrice - (this.item === 'empty' ? 0 : bottlePrice)
+    return (
+      500 +
+      this.earnings -
+      wardrobe.reduce((sum, c) => sum + (this.owned.has(c.name) ? c.price : 0), 0) -
+      this.cans * canPrice -
+      (this.item === 'empty' ? 0 : bottlePrice)
+    )
   }
   get cannedFood() {
     return this.cans - this.eaten
