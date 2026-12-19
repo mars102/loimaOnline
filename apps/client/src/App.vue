@@ -48,7 +48,7 @@ onMounted(async () => {
     </div>
     <div class="tools">
       <button
-        v-if="!session.insideShop"
+        v-if="session.riding"
         id="viewMode"
         type="button"
         :aria-pressed="session.thirdPerson"
@@ -196,7 +196,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-:global(body.forest #viewMode) {
+:global(body.indoors #viewMode) {
   display: none;
 }
 @media (max-width: 820px) {

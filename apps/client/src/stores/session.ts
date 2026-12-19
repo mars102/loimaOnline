@@ -14,6 +14,7 @@ export const useSession = defineStore('session', {
     insideShop: false,
     shopping: false,
     marketOpen: false,
+    riding: false,
     thirdPerson: false,
     purchase: '',
     huntLabel: '',

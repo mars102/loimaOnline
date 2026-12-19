@@ -30,20 +30,19 @@ import {
 import { useSession } from '../stores/session'
 const session = useSession()
 const hunt = new Hunt(true)
-const player = createPlayer(scene, valid, renderer instanceof SoftwareRenderer, () => {
+const player = createPlayer(scene, renderer instanceof SoftwareRenderer, () => {
   redraw = true
 })
 player.dress(hunt.worn)
 if (renderer instanceof SoftwareRenderer) renderer.player = player.body
 export function toggleCamera() {
-  if (inForest || session.insideShop) return
+  if (!session.riding) return
   session.thirdPerson = !session.thirdPerson
   redraw = true
 }
 export function dress(name: Garment) {
   if (!session.shopping || !session.marketOpen || !hunt.dress(name)) return false
   player.dress(hunt.worn)
-  session.thirdPerson = true
   redraw = true
   return true
 }
@@ -182,6 +181,8 @@ let forest: ReturnType<typeof createForest>,
 function setForest(enabled: boolean) {
   silenceMovement()
   setZoom(false)
+  session.riding = false
+  session.thirdPerson = false
   inForest = enabled
   document.body.classList.remove('rescue')
   document.body.classList.toggle('forest', enabled)
@@ -191,6 +192,7 @@ function setForest(enabled: boolean) {
     forest ??= createForest(renderer instanceof SoftwareRenderer, voiceUrl, hunt)
     session.purchase = ''
     forest.reset(camera)
+    forest.scene.add(player.body)
     yaw = 0.52
     pitch = -0.39
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
@@ -199,6 +201,7 @@ function setForest(enabled: boolean) {
     session.huntLabel = ''
     aim(false)
     forest.stop()
+    scene.add(player.body)
     session.canEquip = session.holdingAxe = false
     session.shooting = false
     session.carrying = session.celebrating = false
@@ -225,6 +228,11 @@ function updateForest(f: number, r: number, dt: number) {
       keys.has('ShiftRight') ||
       Math.hypot(motion.forward, motion.right) > 0.9,
   )
+  session.riding = !!forest.mount
+  if (!session.riding && session.thirdPerson) {
+    session.thirdPerson = false
+    redraw = true
+  }
   session.fishing = forest.fishing
   if (
     session.zoom &&
@@ -656,9 +664,6 @@ function frame(now: number) {
       }
     }
     const distance = Math.hypot(camera.position.x - oldX, camera.position.z - oldZ)
-    if (session.thirdPerson && !session.insideShop && !inForest && !wasForest) {
-      player.move(camera.position.x - oldX, camera.position.z - oldZ, dt)
-    }
     graphics.sample(ms, session.quality === 'auto' && !document.hidden && distance > 0.0001)
     if (wasForest !== inForest || (inForest && (wasInside !== forest.indoors || forest.rescuing))) {
       silenceMovement()
@@ -722,7 +727,10 @@ function frame(now: number) {
     !lastView.equals(camera.matrix)
   ) {
     if (!inForest && !session.insideShop) villageWeather(camera)
-    const view = player.view(camera, session.thirdPerson && !session.insideShop && !inForest)
+    const view = player.view(
+      camera,
+      inForest && session.thirdPerson && !forest.firstPerson && !session.zoom ? forest : undefined,
+    )
     renderer.render(
       session.insideShop && interior ? interior : inForest ? forest.scene : scene,
       view,

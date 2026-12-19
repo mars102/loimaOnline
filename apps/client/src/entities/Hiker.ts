@@ -408,8 +408,22 @@ export function hiker(body: T.Group, refresh: () => void) {
       l.mitten.visible = worn.has('Варежки')
     }
   }
-  function animate(phase: number, motion: number, run: boolean) {
+  function animate(phase: number, motion: number, run: boolean, riding = false) {
     loadFace()
+    if (riding) {
+      torso.node.rotation.set(0.21, 0, 0)
+      torso.node.position.y = 0.91
+      head.node.rotation.set(-0.16, 0, 0)
+      for (const l of limbs) {
+        l.hip.rotation.set(-1.04, 0, l.s * 0.33)
+        l.knee.rotation.x = 1.27
+        l.boot.rotation.x = -0.23
+        l.shoulder.rotation.x = -1.02
+        l.elbow.rotation.x = -0.66
+      }
+      return
+    }
+    head.node.rotation.x = 0
     const swing = Math.sin(phase) * motion
     torso.node.rotation.y = 0.095 * swing
     torso.node.rotation.x = 0.035 + (run ? 0.16 : 0.045) * motion
@@ -418,6 +432,7 @@ export function hiker(body: T.Group, refresh: () => void) {
     for (const l of limbs) {
       const stride = l.s * swing
       const bend = Math.max(0, -l.s * Math.cos(phase)) * motion
+      l.hip.rotation.z = 0
       l.hip.rotation.x = stride * (run ? 0.76 : 0.53) - 0.09 - 0.24 * bend
       l.knee.rotation.x = 0.14 + bend * (run ? 1.13 : 0.66)
       l.boot.rotation.x = -l.hip.rotation.x - l.knee.rotation.x + 0.29 * bend

@@ -789,6 +789,27 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
   }
   return {
+    ground,
+    cameraClear(x: number, z: number, distance: number) {
+      return free(x, z, 0.38) && !trunkAt(x, z, Math.min(2.5, 0.4 + distance * 0.78))
+    },
+    get mount() {
+      return riding ? bike : undefined
+    },
+    get firstPerson() {
+      return (
+        inside ||
+        plunge > 0 ||
+        sip > 0 ||
+        bear.falling ||
+        bear.dragging ||
+        pack.rescuing ||
+        pack.speaking ||
+        !!pond.held ||
+        holdingAxe ||
+        range.mode === 'hands'
+      )
+    },
     get fishing() {
       return pond.held
     },

@@ -6,7 +6,7 @@ const props = defineProps<{
 }>()
 const stock = ref(props.game.shopStock())
 const greeting = ref(
-  stock.value.market ? 'Зимняя одежда · Покупку сразу примерим' : 'Здравствуйте! Что вам дать?',
+  stock.value.market ? 'Зимняя одежда · Покупка сразу надевается' : 'Здравствуйте! Что вам дать?',
 )
 function dress(name: Garment) {
   const ok = props.game.dress(name)

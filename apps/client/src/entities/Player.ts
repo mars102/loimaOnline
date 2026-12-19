@@ -1,4 +1,3 @@
-import { walkingHeight } from '../world/village/terrain'
 import { hiker } from './Hiker'
 import * as T from 'three'
 import { model, winterPerson } from './WinterPerson'
@@ -50,7 +49,12 @@ function simplePlayer(scene: T.Group) {
     }
   }
   body.visible = true
-  function animate(walk: number, motion: number) {
+  function animate(walk: number, motion: number, _run: boolean, riding = false) {
+    if (riding) {
+      legs[0].rotation.x = legs[1].rotation.x = -0.83
+      left.rotation.x = arm.rotation.x = -1.05
+      return
+    }
     const step = Math.sin(walk) * motion
     legs[0].rotation.x = step * 0.44
     legs[1].rotation.x = -step * 0.44
@@ -59,69 +63,45 @@ function simplePlayer(scene: T.Group) {
   }
   return { dress, animate, shadow: undefined }
 }
-export function createPlayer(
-  scene: T.Scene,
-  valid: (x: number, z: number) => boolean,
-  software: boolean,
-  refresh: () => void,
-) {
+export function createPlayer(scene: T.Scene, software: boolean, refresh: () => void) {
   const body = new T.Group()
   body.name = 'Игрок'
   body.visible = false
   scene.add(body)
   const avatar = software ? simplePlayer(body) : hiker(body, refresh)
-  let phase = 0,
-    motion = 0,
-    facing = 0,
-    previous = false
-  function move(dx: number, dz: number, dt: number) {
-    const length = Math.hypot(dx, dz)
-    if (length > 0.00001) {
-      const target = Math.atan2(dx, dz)
-      facing +=
-        Math.atan2(Math.sin(target - facing), Math.cos(target - facing)) * Math.min(1, dt * 15)
-      phase += length * (length > dt * 4 ? 2.8 : 3.85)
-    }
-    motion = T.MathUtils.damp(motion, Math.min(1, length / Math.max(0.0001, dt * 1.6)), 17, dt)
-    avatar.animate(phase, motion, length > dt * 4)
-    if (motion > 0.005) refresh()
-  }
   const follow = new T.PerspectiveCamera()
-  function view(camera: T.PerspectiveCamera, enabled: boolean) {
-    body.visible = enabled
-    if (!enabled) {
-      previous = false
-      return camera
-    }
+  function view(
+    camera: T.PerspectiveCamera,
+    forest?: {
+      cameraClear: (x: number, z: number, distance: number) => boolean
+      mount?: T.Object3D
+    },
+  ) {
+    body.visible = false
+    if (!forest?.mount) return camera
+    const mount = forest.mount
     const { x, y, z } = camera.position
-    const yaw = camera.rotation.y
+    const yaw = mount.rotation.y
     const pitch = T.MathUtils.clamp(camera.rotation.x - 0.24, -1.1, 0.16)
-    const sin = Math.sin(yaw),
-      cos = Math.cos(yaw)
-    const offset = Math.min(0.18, camera.aspect * 0.21)
-    const dx = sin + cos * offset,
-      dz = cos - sin * offset
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw)
     let length = 0
-    for (let d = 0.2; d <= 3.81; d += 0.2) {
-      if (!valid(x + dx * d, z + dz * d)) break
+    for (let d = 0.2; d <= 4.81; d += 0.2) {
+      if (!forest.cameraClear(x + dx * d, z + dz * d, d)) break
       length = d
     }
-    if (length < 1.2) {
-      body.visible = false
-      return camera
-    }
+    if (length < 1.2) return camera
+    body.visible = true
     follow.projectionMatrix.copy(camera.projectionMatrix)
     follow.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
     follow.fov = camera.fov
     follow.rotation.set(pitch, yaw, 0, 'YXZ')
     follow.position.set(x + dx * length, y - 0.55 - Math.tan(pitch) * length, z + dz * length)
-    body.position.set(x, y - 1.69, z)
-    if (avatar.shadow) avatar.shadow.position.y = walkingHeight(x, z) - body.position.y + 0.043
-
-    if (!previous) facing = yaw + Math.PI
-    previous = true
-    body.rotation.y = facing
+    avatar.animate(0, 0, false, true)
+    body.position.set(0, 0.01, -0.245).applyQuaternion(mount.quaternion).add(mount.position)
+    if (avatar.shadow) avatar.shadow.visible = false
+    body.rotation.y = yaw + Math.PI
     return follow
   }
-  return { body, view, move, dress: avatar.dress }
+  return { body, view, dress: avatar.dress }
 }
