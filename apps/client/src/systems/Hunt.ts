@@ -1,3 +1,4 @@
+import { outdoorAudio } from './MovementAudio'
 export const bottlePrice = 350
 export const canPrice = 75
 type Item = 'empty' | 'bottle' | 'call'
@@ -57,29 +58,43 @@ export class Hunt {
   }
 }
 
-let audio: AudioContext | undefined
 export function playCall() {
-  if (typeof AudioContext === 'undefined') return
-  audio ??= new AudioContext()
-  const ctx = audio
-  if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
-  const now = ctx.currentTime
+  const ctx = outdoorAudio()
+  if (!ctx) return
+  const now = ctx.currentTime + 0.015
+  // Keep the higher harmonics audible on small speakers until the stag arrives.
+  const envelope = ctx.createGain()
+  envelope.gain.setValueAtTime(0, now)
+  envelope.gain.linearRampToValueAtTime(0.85, now + 0.09)
+  envelope.gain.linearRampToValueAtTime(1, now + 0.38)
+  envelope.gain.linearRampToValueAtTime(0.78, now + 0.97)
+  envelope.gain.linearRampToValueAtTime(0, now + 1.33)
+  envelope.connect(ctx.destination)
   for (const [factor, level] of [
-    [1, 0.14],
-    [2, 0.07],
-    [3, 0.034],
+    [1, 0.28],
+    [2, 0.24],
+    [3, 0.16],
+    [4, 0.08],
+    [5, 0.04],
   ]) {
     const tone = ctx.createOscillator(),
       gain = ctx.createGain()
-    tone.frequency.setValueAtTime(136 * factor, now)
-    tone.frequency.exponentialRampToValueAtTime(286 * factor, now + 0.39)
-    tone.frequency.exponentialRampToValueAtTime(245 * factor, now + 0.85)
-    tone.frequency.exponentialRampToValueAtTime(108 * factor, now + 1.29)
-    gain.gain.setValueAtTime(0, now)
-    gain.gain.linearRampToValueAtTime(level, now + 0.16)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.32)
-    tone.connect(gain).connect(ctx.destination)
+    gain.gain.value = level
+    tone.frequency.setValueAtTime(162 * factor, now)
+    for (const [at, hz] of [
+      [0.28, 275],
+      [0.43, 287],
+      [0.56, 264],
+      [0.67, 272],
+      [0.8, 249],
+      [0.92, 255],
+      [1.13, 196],
+      [1.33, 128],
+    ]) {
+      tone.frequency.exponentialRampToValueAtTime(hz * factor, now + at)
+    }
+    tone.connect(gain).connect(envelope)
     tone.start(now)
-    tone.stop(now + 1.35)
+    tone.stop(now + 1.34)
   }
 }

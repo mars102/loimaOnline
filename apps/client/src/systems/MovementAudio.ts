@@ -6,12 +6,18 @@ let ctx: AudioContext | undefined,
   bank: AudioBuffer | undefined,
   loading = false
 
+export function outdoorAudio() {
+  if (typeof AudioContext === 'undefined') return
+  if (!ctx || ctx.state === 'closed') ctx = new AudioContext()
+  const audio = ctx
+  if (audio.state !== 'running') void audio.resume().catch(() => {})
+  return audio
+}
+
 // Called directly by the start tap, even if the 3D scene is still loading.
 export function unlockMovement() {
-  if (typeof AudioContext === 'undefined') return
-  const audio = (ctx ??= new AudioContext())
-  if (audio.state !== 'running') void audio.resume().catch(() => {})
-  if (loading || bank) return
+  const audio = outdoorAudio()
+  if (!audio || loading || bank) return
   loading = true
   void fetch(url)
     .then((response) => response.arrayBuffer())
