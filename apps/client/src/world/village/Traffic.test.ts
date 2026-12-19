@@ -58,3 +58,30 @@ test('bus stops twice, boards passengers, holds following traffic and closes bef
   expect(exited && boarded).toBe(true)
   expect(bus.position.x).toBeLessThan(0)
 })
+
+test('passenger boards at the door, cannot exit moving bus and can wait at the next stop', () => {
+  const lane = new T.CatmullRomCurve3([-150, 0, 150].map((x) => new T.Vector3(x, 0, 0)))
+  const ride = traffic(new T.Scene(), lane, false, new T.Vector3(0, 0, -10))
+  const camera = new T.PerspectiveCamera()
+  const people = new T.Group()
+  camera.position.set(0, 1.69, -5)
+  const advance = (frames: number) => {
+    for (let i = 0; i < frames; i++) {
+      ride.update(0.05, camera, people, true)
+      ride.rideView(camera, 0, 0)
+    }
+  }
+  expect(ride.board(camera.position)).toBe(false)
+  advance(170)
+  expect(ride.board(new T.Vector3(0, 1.69, 2))).toBe(false)
+  expect(ride.board(camera.position)).toBe(true)
+  advance(200)
+  expect(camera.position.x).toBeLessThan(0)
+  expect(ride.leave(camera.position)).toBe(false)
+  advance(500)
+  expect(ride.prompt(camera.position)).toContain('Выйти')
+  expect(ride.leave(camera.position)).toBe(true)
+  expect(camera.position.x).toBeCloseTo(-48)
+  expect(ride.blocks(camera.position.x, camera.position.z)).toBe(false)
+  expect(ride.riding).toBe(false)
+})

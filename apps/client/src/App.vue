@@ -196,6 +196,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+:global(body.on-bus .controlbar),
 :global(body.indoors #viewMode) {
   display: none;
 }

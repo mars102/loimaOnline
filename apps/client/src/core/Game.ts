@@ -61,6 +61,11 @@ function shopDistance() {
   return Math.hypot(camera.position.x - storeDoor.x, camera.position.z - storeDoor.z)
 }
 function refreshShop() {
+  const busHint = cars.prompt(camera.position)
+  if (busHint) {
+    session.purchase = busHint
+    return
+  }
   if (bazaar.canHit(camera.position)) {
     session.purchase = 'F · Врезать Коле'
     return
@@ -121,6 +126,27 @@ function exitShop() {
 }
 export function huntAction() {
   if (!started || !active) return
+  if (!inForest && !session.insideShop && (cars.riding || cars.prompt(camera.position))) {
+    if (cars.riding) {
+      if (!cars.leave(camera.position)) return
+      camera.position.y = walkingHeight(camera.position.x, camera.position.z) + 1.69
+      yaw = camera.rotation.y + Math.PI / 2
+      pitch = 0
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    } else {
+      if (!cars.board(camera.position)) return
+      yaw = 0
+      pitch = -0.09
+      cars.rideView(camera, yaw, pitch)
+    }
+    document.body.classList.toggle('on-bus', cars.riding)
+    groundY = 1.69
+    vertical = 0
+    keys.clear()
+    refreshShop()
+    redraw = true
+    return
+  }
   if (inForest) {
     forest.huntAction()
     updateForest(0, 0, 0)
@@ -360,7 +386,7 @@ export function fire() {
 export const replay = () => forest.replay()
 export const leaveForest = () => setForest(false)
 function stopView() {
-  camera.position.copy(hall.localToWorld(new T.Vector3(-10.1, 1.69, 25)))
+  camera.position.copy(hall.localToWorld(new T.Vector3(-10.1, 1.69, 22.5)))
   yaw = hall.rotation.y
   pitch = 0.055
   vertical = 0
@@ -633,7 +659,7 @@ function frame(now: number) {
     if (keys.has('ArrowLeft')) yaw += dt * 1.5
     if (keys.has('ArrowRight')) yaw -= dt * 1.5
     if (inForest) updateForest(f, r, dt)
-    else {
+    else if (!cars.riding) {
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
       const speed = run ? 6.0 : 2.9
       if (f || r) {
@@ -731,6 +757,7 @@ function frame(now: number) {
   const villageActive = started && active && !inForest && !session.insideShop && !document.hidden
   if (villagers.update(now, camera, villageActive, cars.blocks)) redraw = true
   if (cars.update(dt, camera, villagers.group, villageActive)) redraw = true
+  if (cars.riding) cars.rideView(camera, yaw, pitch)
   camera.updateMatrix()
   if (
     (inForest &&

@@ -1,4 +1,4 @@
-import { boarding, createBus } from './Bus'
+import { boarding, createBus, stopSign } from './Bus'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -106,6 +106,45 @@ export function traffic(
         ).d + 2.75
     : 0
   let dwell = 0
+  const destination = station - 48
+  let riding = false,
+    arrival = 0
+  const doorPoint = new T.Vector3()
+  function canBoard(p: T.Vector3) {
+    if (!bus || riding || dwell < 0.8 || dwell >= 8.5) return false
+    doorPoint.copy(p).sub(bus.root.position).applyAxisAngle(up, -bus.root.rotation.y)
+    return doorPoint.x < -1.32 && Math.hypot(doorPoint.x + 1.3, doorPoint.z - 2.75) < 4.8
+  }
+  const up = new T.Vector3(0, 1, 0)
+  function board(p: T.Vector3) {
+    if (!bus || !canBoard(p)) return false
+    riding = true
+    bus.cabin(true)
+    return true
+  }
+  function rideView(camera: T.PerspectiveCamera, yaw: number, pitch: number) {
+    if (!riding || !bus) return
+    const angle = bus.root.rotation.y
+    camera.position.set(-0.31, 1.99, 0.64).applyAxisAngle(up, angle).add(bus.root.position)
+    camera.rotation.set(pitch, angle + Math.PI + yaw, 0, 'YXZ')
+  }
+  function leave(p: T.Vector3) {
+    if (!bus || !riding || arrival < 0.8) return false
+    p.set(-3.37, 0, 2.75).applyAxisAngle(up, bus.root.rotation.y).add(bus.root.position)
+    riding = false
+    bus.cabin(false)
+    return true
+  }
+  function prompt(p: T.Vector3) {
+    if (riding)
+      return arrival >= 0.8
+        ? 'F · Выйти на остановке'
+        : dwell < 9.6
+          ? 'ПАЗ · Посадка'
+          : 'ПАЗ · До остановки ' + Math.ceil(Math.max(0, cars[2].d - destination)) + ' м'
+    if (canBoard(p)) return 'F · Сесть в ПАЗ'
+    return ''
+  }
   const cars = (bus ? [1, -1, -1] : [1, -1]).map((dir, i) => ({
     ...((i === 2 && bus) || vehicle(i === 1)),
     half: i === 2 ? 3.56 : 2.17,
@@ -140,6 +179,13 @@ export function traffic(
     place(coach)
     service.platform.position.copy(coach.root.position)
     service.platform.rotation.copy(coach.root.rotation)
+    coach.d = destination
+    place(coach)
+    const terminal = new T.Group()
+    terminal.position.copy(coach.root.position)
+    terminal.rotation.copy(coach.root.rotation)
+    group.add(terminal)
+    stopSign(terminal)
     coach.d = start
     place(coach)
   }
@@ -218,6 +264,15 @@ export function traffic(
           gap = 0
         } else gap = Math.min(gap, remaining)
       }
+      if (coach && dwell >= 9.6 && (riding || arrival > 0)) {
+        const remaining = car.d - destination
+        if (remaining < 0.001) {
+          arrival = riding ? Math.min(1, arrival + dt) : Math.max(7, arrival) + dt
+          service?.slide(arrival)
+          if (arrival >= 9.6) arrival = 0
+          gap = 0
+        } else gap = Math.min(gap, remaining)
+      }
       for (const other of cars) {
         if (other === car || other.dir !== car.dir) continue
         const ahead = (other.d - car.d) * car.dir
@@ -231,7 +286,7 @@ export function traffic(
         if (forward > 0 && lateral < car.width + (forward > car.half + 0.3 ? 0.59 : 0.3))
           gap = Math.min(gap, forward - car.half - 0.93)
       }
-      yieldTo(camera.position)
+      if (!riding) yieldTo(camera.position)
       for (const person of people.children) yieldTo(person.position)
       const target = Math.min(car.limit, Math.sqrt(8 * Math.max(0, gap)))
       car.speed = T.MathUtils.clamp(target, Math.max(0, car.speed - 5 * dt), car.speed + 2.35 * dt)
@@ -276,5 +331,17 @@ export function traffic(
     }
     return changed
   }
-  return { group, blocks, update, stop }
+  return {
+    group,
+    blocks,
+    update,
+    stop,
+    board,
+    leave,
+    rideView,
+    prompt,
+    get riding() {
+      return riding
+    },
+  }
 }

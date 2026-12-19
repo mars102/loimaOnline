@@ -4,13 +4,14 @@ import { model, winterPerson } from '../../entities/WinterPerson'
 export function createBus() {
   const root = new T.Group()
   root.name = 'ПАЗ · Лойма'
-  const shell = model(root)
+  const shell = model(root),
+    windows = model(root)
   const cream = 0xf5dfad,
     red = 0xac3724,
     glass = 0x203441,
     black = 0x222326
   function box(color: number, x: number, y: number, z: number, w: number, h: number, d: number) {
-    shell.add(color, x, y, z, w / 2, h / 2, d / 2, 0, true)
+    ;(color === glass ? windows : shell).add(color, x, y, z, w / 2, h / 2, d / 2, 0, true)
   }
   box(black, 0, 0.49, 0, 2.38, 0.22, 6.8)
   box(cream, 0, 2.73, 0, 2.46, 0.24, 6.86)
@@ -40,6 +41,7 @@ export function createBus() {
   for (let i = 0; i < 5; i++) box(cream, 0, 0.82 + i * 0.09, 3.5, 1.19, 0.024, 0.03)
   box(cream, -1.09, 0.36, 2.75, 0.4, 0.1, 1.04)
   shell.finish()
+  windows.finish()
   const tail = new T.MeshBasicMaterial({ color: red })
   const lights = new T.MeshBasicMaterial({ color: 0xffe6aa })
   const wheels: T.Group[] = []
@@ -89,7 +91,50 @@ export function createBus() {
     sign.position.set(0, 2.64, 3.48)
     root.add(sign)
   }
-  return { root, tail, wheels, door: door.node }
+  const interior = model(root)
+  const seat = 0x34615d,
+    trim = 0x252f35,
+    rail = 0xd69939
+  for (const x of [-0.7, 0.7]) {
+    for (const z of [-2.7, -1.7, -0.7, 0.3, 1.3, 2.4]) {
+      if (z > 2 && x < 0) continue
+      interior.add(seat, x, 1.02, z, 0.34, 0.075, 0.29, 0, true)
+      interior.add(seat, x, 1.31, z - 0.28, 0.34, 0.34, 0.07, 0, true)
+      interior.add(trim, x, 0.8, z, 0.055, 0.22, 0.055, 0, true)
+      interior.add(rail, x, 1.68, z - 0.28, 0.25, 0.026, 0.026, 0, true)
+    }
+    interior.add(rail, x, 2.48, 0, 0.026, 0.026, 3.2, 0, true)
+    interior.add(rail, x, 1.54, 1.68, 0.026, 0.96, 0.026, 0, true)
+  }
+  interior.add(trim, 0.62, 1.43, 3.05, 0.48, 0.12, 0.26, 0, true)
+  for (let i = 0; i < 4; i++)
+    interior.add(0xffedbe, 0, 2.58, -2.4 + i * 1.6, 0.15, 0.025, 0.42, 0, true)
+  interior.finish()
+  const driver = winterPerson(
+    interior.node,
+    'Водитель ПАЗа',
+    1,
+    0x33455a,
+    0x252f35,
+    0.68,
+    0.28,
+    2.41,
+  )
+  for (const leg of driver.legs) leg.rotation.x = -1.24
+  driver.left.rotation.x = driver.arm.rotation.x = -1.29
+  const steering = new T.Mesh(
+    new T.TorusGeometry(0.23, 0.023, 6, 24),
+    new T.MeshStandardMaterial({ color: trim }),
+  )
+  steering.position.set(0.68, 1.59, 2.85)
+  steering.rotation.x = -0.58
+  interior.node.add(steering)
+  function cabin(inside: boolean) {
+    windows.node.visible = !inside
+    interior.node.visible = inside
+  }
+  cabin(false)
+  return { root, tail, wheels, door: door.node, cabin }
 }
 
 export function boarding(group: T.Group, door: T.Group) {
@@ -112,15 +157,33 @@ export function boarding(group: T.Group, door: T.Group) {
     arm.rotation.x = 0.29 * swing
     left.rotation.x = -0.29 * swing
   }
-  function animate(time: number) {
+  function slide(time: number) {
     door.position.z =
       2.75 - 1.11 * (T.MathUtils.smoothstep(time, 0, 0.8) - T.MathUtils.smoothstep(time, 8.5, 9.3))
     door.position.x = door.position.z < 2.75 ? -1.31 : -1.18
+  }
+  function animate(time: number) {
+    slide(time)
     arriving.body.visible = time >= 0.8 && time < 5.8
     waiting.body.visible = time < 8.5
     walk(arriving, T.MathUtils.clamp((time - 0.8) / 5, 0, 1), -1)
     walk(waiting, 1 - T.MathUtils.clamp((time - 3.5) / 5, 0, 1), 1)
   }
   animate(0)
-  return { platform, animate }
+  return { platform, animate, slide }
+}
+
+export function stopSign(parent: T.Group) {
+  const sign = model(parent, -3.45, 0, 4.6)
+  sign.node.name = 'Остановка по требованию'
+  sign.add(0x767d82, 0, 1.14, 0, 0.038, 1.14, 0.038, 0, true)
+  sign.add(0x2157ae, 0, 2.4, 0, 0.34, 0.43, 0.045, 0, true)
+  for (const side of [-1, 1]) {
+    sign.add(0xffffff, 0, 2.45, 0.05 * side, 0.29, 0.31, 0.01, 0, true)
+    sign.add(0x19262f, 0, 2.44, 0.07 * side, 0.22, 0.11, 0.01, 0, true)
+    for (const x of [-0.14, 0, 0.14])
+      sign.add(0xffffff, x, 2.47, 0.085 * side, 0.05, 0.043, 0.01, 0, true)
+    for (const x of [-0.14, 0.14]) sign.add(0x19262f, x, 2.33, 0.07 * side, 0.048, 0.048, 0.015)
+  }
+  sign.finish()
 }
