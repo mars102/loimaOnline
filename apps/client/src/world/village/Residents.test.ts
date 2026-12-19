@@ -37,3 +37,22 @@ test('all six walking routes reach their stops and loop', () => {
   }
   routes.forEach((route, i) => expect(visited[i]).toBe(route.length))
 })
+
+test('pedestrians stay at street level outside the memorial even when off screen', () => {
+  const camera = new T.PerspectiveCamera()
+  camera.position.set(90, 1.69, 90)
+  const { group, update } = residents(new T.Scene(), false)
+  let crossings = 0
+  for (let t = 0; t <= 90000; t += 150) {
+    update(t, camera, true)
+    for (const person of group.children) {
+      const { x, y, z } = person.position
+      if (Math.hypot(x + 7.8, z - 5.25) < 0.3 || Math.hypot(x - 40.5, z + 10.5) < 0.3) {
+        expect(y).toBeGreaterThanOrEqual(0)
+        expect(y).toBeLessThan(0.06)
+        crossings++
+      }
+    }
+  }
+  expect(crossings).toBeGreaterThan(0)
+})

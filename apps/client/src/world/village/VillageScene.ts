@@ -1,3 +1,5 @@
+import { panelHomes } from './panelHomes'
+import { memorial } from './memorial'
 import { graphics, profiles } from '../../core/Graphics'
 import { outdoorLighting } from '../Weather'
 import { tracks as createTracks } from '../Tracks'
@@ -237,20 +239,25 @@ const tracks = [
     [494, 348],
     [518, 404],
     [540, 433],
-    [552, 514],
-    [516, 565],
-    [477, 661],
+    [555, 476],
+    [540, 520],
+    [518, 552],
+    [493, 570],
+    [440, 608],
+    [388, 645],
+    [355, 669],
   ],
   [
-    [552, 514],
+    [555, 476],
+    [592, 499],
     [610, 571],
     [655, 607],
     [755, 639],
     [849, 695],
   ],
   [
-    [516, 565],
-    [551, 591],
+    [555, 476],
+    [567, 536],
     [605, 585],
     [650, 603],
     [608, 689],
@@ -259,12 +266,6 @@ const tracks = [
     [494, 348],
     [544, 320],
     [589, 292],
-  ],
-  [
-    [674, 368],
-    [685, 409],
-    [680, 435],
-    [650, 441],
   ],
   [
     [847, 194],
@@ -285,24 +286,37 @@ const tracks = [
     [385, 494],
   ],
 ].map((path) => path.map(point))
-function strip(curve: T.CatmullRomCurve3, width: number, material: T.Material, y: number) {
-  const pts = curve.getPoints(160),
+function strip(
+  curve: T.CatmullRomCurve3,
+  width: number,
+  material: T.Material,
+  y: number,
+  lateral = 0,
+) {
+  const segments = curve === lane ? 160 : Math.max(160, Math.ceil(curve.getLength() / 0.65))
+  const pts = curve.getPoints(segments),
     verts: number[] = [],
     uv: number[] = [],
     idx: number[] = []
   const steps = curve === lane ? 1 : Math.ceil(width * 5)
   let len = 0
   pts.forEach((p, i) => {
-    const d = pts[Math.min(i + 1, 160)]
+    const d = pts[Math.min(i + 1, segments)]
       .clone()
       .sub(pts[Math.max(0, i - 1)])
       .normalize()
     if (i) len += p.distanceTo(pts[i - 1])
     for (let k = 0; k <= steps; k++) {
-      const offset = width * (0.5 - k / steps),
+      const offset = lateral + width * (0.5 - k / steps),
         x = p.x - d.z * offset,
         z = p.z + d.x * offset
-      verts.push(x, y + (curve === lane ? 0 : elevation(x, z)), z)
+      const height = curve === lane ? 0 : elevation(x, z)
+      // Keep the curved descent above the triangles of the snow mesh.
+      const clearance =
+        curve === lane
+          ? 0
+          : 0.014 * T.MathUtils.smoothstep(z, 37, 44) * (1 - T.MathUtils.smoothstep(x, -30, -20))
+      verts.push(x, y + height + clearance, z)
       uv.push((width * k) / steps / 6, len / 6)
       if (i && k) {
         const j = i * (steps + 1) + k,
@@ -460,6 +474,27 @@ function house(
 // Геометрия приблизительно снята с просмотренной спутниковой карты, ось X — восток, Z — юг.
 const shop = makeShop({ scene, box, mesh, flat, mat, sign, buildings, obstacles })
 shop.position.y = -drop
+export const monument = memorial(shop, { obstacles, sign })
+// Follow the blue annex, then turn behind the shop into the original yard lane.
+const sideRoad = new T.CatmullRomCurve3([
+  ...[
+    [-11.4, 10.1],
+    [-10.7, 7],
+    [-10.15, 3],
+    [-10.25, -2],
+    [-9, -5.7],
+    [-5.8, -7.2],
+    [0, -8],
+  ].map(([x, z]) => shop.localToWorld(new T.Vector3(x, 0, z)).setY(0)),
+  new T.Vector3(4, 0, 26.4),
+])
+tracks.push(sideRoad.getPoints(32).map((p) => [p.x, p.z]))
+const packedSnow = dirt.clone()
+packedSnow.color.setHex(0xd8d3cd)
+strip(sideRoad, 3.35, packedSnow, 0.011)
+const rut = dirt.clone()
+rut.color.setHex(0xb1aba3)
+for (const side of [-1, 1]) strip(sideRoad, 0.31, rut, 0.018, side * 0.77)
 const parkingGeo = new T.PlaneGeometry(17.6, 4.5, 2, 48)
 parkingGeo.rotateX(-Math.PI / 2)
 parkingGeo.translate(0, 0, 7.25)
@@ -574,9 +609,9 @@ house(20, -51, 10, 9, 3, 0.18, wood, grey, {})
 house(68, -99, 12, 8, 3, -0.18, wood, metal, {})
 house(97, -83, 18, 8, 3, -0.24, white, grey, {})
 house(-45, -74, 19, 12, 3, 0.53, white, metal, {})
-house(-55, 73, 26, 13, 9, 2.1, white, metal, { floors: 3, hip: false })
-house(-54, 53, 7, 5, 2.55, 0.6, wood, grey, { hip: false })
-house(-88, 97, 14, 7, 3, 0.55, white, metal, {})
+panelHomes({ scene, buildings, obstacles })
+house(-55, 43, 7, 5, 2.55, 0.6, wood, grey, { hip: false })
+house(-72, 110, 14, 7, 3, 0.55, white, metal, {}).position.y = elevation(-72, 110)
 house(105, 26, 27, 13, 5.1, 0.52, white, grey, { floors: 2 })
 house(88, 115, 21, 12, 3, 1.14, brown, grey, {})
 house(-113, 25, 42, 14, 4, 0.69, white, metal, {})
@@ -807,6 +842,17 @@ for (let i = 0; i < 550 && ti < 225; i++) {
     continue
   tree(x, z)
 }
+for (const [x, z, h] of [
+  [-13.25, 4.7, 9],
+  [-12.56, 1.3, 6.7],
+  [-13.43, -1.7, 10],
+  [-12.77, -4.8, 8.4],
+  [-14, -7, 7.2],
+  [-8, -10, 8.5],
+]) {
+  const p = shop.localToWorld(new T.Vector3(x, 0, z))
+  tree(p.x, p.z, h)
+}
 trunks.count = ti
 leaves.count = li
 trunks.instanceMatrix.needsUpdate = leaves.instanceMatrix.needsUpdate = true
@@ -831,8 +877,7 @@ export const updateSnow =
   renderer instanceof T.WebGLRenderer ? snowfall(scene, compact.matches) : undefined
 function valid(x: number, z: number) {
   return (
-    Math.abs(x) < 99.6 &&
-    Math.abs(z) < 99.6 &&
+    ((Math.abs(x) < 99.6 && Math.abs(z) < 99.6) || (x > -120 && x < -25 && z > 48 && z < 140)) &&
     !solid(x, z, 0.4) &&
     !treePositions.some((p) => Math.hypot(x - p[0], z - p[1]) < 0.43)
   )
@@ -874,8 +919,8 @@ if (renderer instanceof T.WebGLRenderer) {
   banks.receiveShadow = banks.castShadow = true
   scene.add(banks)
 }
-const X = (x: number) => (x + 100) * 1.3,
-  Z = (z: number) => (z + 100) * 1.3
+const X = (x: number) => (x + 133) * 1.05,
+  Z = (z: number) => (z + 103) * 1.05
 const mc = ($('map') as HTMLCanvasElement).getContext('2d')!
 function drawMap(yaw: number) {
   mc.clearRect(0, 0, 260, 260)
@@ -914,14 +959,16 @@ function drawMap(yaw: number) {
     mc.translate(X(b.x), Z(b.z))
     mc.rotate(-b.angle)
     mc.fillStyle = b.shop ? '#d9b670' : '#d7d4c3'
-    mc.fillRect(-b.w * 0.65, -b.d * 0.65, b.w * 1.3, b.d * 1.3)
+    mc.fillRect(-b.w * 0.525, -b.d * 0.525, b.w * 1.05, b.d * 1.05)
     mc.strokeStyle = '#344a3c'
     mc.lineWidth = 1
-    mc.strokeRect(-b.w * 0.65, -b.d * 0.65, b.w * 1.3, b.d * 1.3)
+    mc.strokeRect(-b.w * 0.525, -b.d * 0.525, b.w * 1.05, b.d * 1.05)
     mc.restore()
   }
   mc.fillStyle = '#182e23'
   mc.font = 'bold 11px Arial'
+  const memorialPoint = monument.getWorldPosition(new T.Vector3())
+  mc.fillText('Мемориал', X(memorialPoint.x), Z(memorialPoint.z) - 11)
   mc.fillText('Магазин', X(shop.position.x) + 10, Z(shop.position.z) + 9)
   mc.fillText('Остановка', X(stopCenter.x) - 18, Z(stopCenter.z) - 6)
   mc.fillText('СберБанк', X(-65), Z(-11))

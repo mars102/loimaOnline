@@ -142,9 +142,9 @@ export function residents(scene: T.Scene, software: boolean) {
       const visible = distance < (software ? 17 : 48) && cx * forward.x + cz * forward.z < 1.5
       changed ||= visible || body.visible
       body.visible = visible
-      if (!visible) continue
       const swing = step ? Math.sin(person.phase) : 0
       p.y = walkingHeight(p.x, p.z) + 0.018 + 0.025 * Math.abs(swing)
+      if (!visible) continue
       legs[0].rotation.x = 0.37 * swing
       legs[1].rotation.x = -0.37 * swing
       left.rotation.x = -0.29 * swing

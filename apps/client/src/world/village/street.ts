@@ -1,3 +1,4 @@
+import { elevation } from './terrain'
 import type { VillageKit, BoxArgs } from './types'
 import * as T from 'three'
 
@@ -93,8 +94,8 @@ export function street({
   // Spruce with tiered, drooping boughs.
   const fir = new T.Group()
   scene.add(fir)
-  fir.position.set(24, 0, 2.1)
-  obstacles.push({ x: 24, z: 2.1, w: 0.52, d: 0.52, angle: 0 })
+  fir.position.set(31, elevation(31, 3.8), 3.8)
+  obstacles.push({ x: fir.position.x, z: fir.position.z, w: 0.52, d: 0.52, angle: 0 })
   mesh(new T.CylinderGeometry(0.035, 0.21, 11, 10), seam, fir).position.y = 5.5
   const v = [],
     colors = []

@@ -371,7 +371,7 @@ export function opposite({
     [25, -18, 12],
     [26, -20, 11],
     [32, -19, 8],
-    [21, 3.6, 2.8],
+    [17.1, 3.45, 2.8],
     [29, 1, 6],
   ]) {
     const p = g.worldToLocal(new T.Vector3(x, 0, z))
