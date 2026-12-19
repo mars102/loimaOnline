@@ -1,3 +1,4 @@
+import { forestStartZ } from '@loima/shared'
 import { snowSurface } from './Impacts'
 import { clearing } from '../cabin/cabin'
 import * as T from 'three'
@@ -106,7 +107,7 @@ export function winter(
   scene.fog = new T.FogExp2(0x617493, 0.051)
   const groups: ForestTree[][] = [[], [], []]
   for (const tree of trees) groups[random() < 0.43 ? 1 : 0].push(tree)
-  for (let z = -102; z < 102; z += 0.85) {
+  for (let z = -102; z < 102 + forestStartZ; z += 0.85) {
     if (clearing(0, z)) continue
     for (const side of [-1, 1]) {
       const x = trail(z) + side * (2.45 + random() * 1.9)
@@ -164,7 +165,7 @@ export function winter(
   const positions = ground.attributes.position,
     colors = []
   for (let i = 0; i < positions.count; i++) {
-    const z = positions.getZ(i) * 220,
+    const z = positions.getZ(i) * (220 + forestStartZ) + forestStartZ / 2,
       k = (i % 161) - 80
     const d =
       Math.abs(k) <= 50 ? k * 0.065 : Math.sign(k) * (3.25 + Math.pow(Math.abs(k) - 50, 1.4))

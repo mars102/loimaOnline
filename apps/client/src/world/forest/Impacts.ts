@@ -105,6 +105,25 @@ export function forestImpacts(scene: T.Scene, ground: Ground, software: boolean)
       })
     }
   }
+  function shed(point: T.Vector3, velocity: T.Vector3) {
+    for (let i = 0; i < (software ? 18 : 54); i++) {
+      const drift = 0.32 + Math.random() * 0.61
+      const p = point.clone()
+      p.x += Math.random() * 1.28 - 0.64
+      p.y += Math.random() * 0.46
+      p.z += Math.random() * 0.38 - 0.19
+      const v = velocity.clone().multiplyScalar(drift)
+      v.x += Math.random() * 2 - 1
+      v.y = Math.random() * 1.6 - 0.4
+      particles.push({
+        p,
+        v,
+        r: i % 7 === 0 ? 0.036 : 0.006 + Math.random() * 0.014,
+        blood: false,
+        delay: 0,
+      })
+    }
+  }
   function update(dt: number) {
     if (!particles.length) return
     let white = 0,
@@ -130,5 +149,5 @@ export function forestImpacts(scene: T.Scene, ground: Ground, software: boolean)
     for (const pool of [powder, drops, stains]) pool.finish(0)
   }
   reset()
-  return { blood, snow, update, reset }
+  return { blood, snow, shed, update, reset }
 }

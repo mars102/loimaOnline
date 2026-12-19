@@ -1,3 +1,4 @@
+import { forestStartZ } from '@loima/shared'
 import * as T from 'three'
 import { trail } from '@loima/shared'
 import type { ForestTree } from './winter'
@@ -146,7 +147,19 @@ export function createWildlife(scene: T.Scene, trees: ForestTree[], ground: Grou
   }
   const list: ReturnType<typeof animal>[] = []
   const perches: { branch: T.Group; tree: ForestTree }[] = []
-  for (const [i, z] of [-7, -18, -29, -42, -53, -64, -73, -77, -86, -90].entries()) {
+  for (const [i, z] of [
+    -7,
+    -18,
+    -29,
+    -42,
+    -53,
+    -64,
+    -73,
+    -77,
+    -86,
+    -90,
+    ...Array.from({ length: 9 }, (_, i) => forestStartZ - 10 - i * 18),
+  ].entries()) {
     const side = i % 2 ? 1 : -1
     const x = trail(z)
     if (z > -78) {

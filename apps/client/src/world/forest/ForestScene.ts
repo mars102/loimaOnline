@@ -1,3 +1,6 @@
+import { touchesBike, vehicleStains } from './VehicleHits'
+import { createBranches } from './Branches'
+import { forestStartZ } from '@loima/shared'
 import { createBear } from './Bear'
 import { forestImpacts, type Ground } from './Impacts'
 import { createWildlife } from './Wildlife'
@@ -22,18 +25,19 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   const sky = new T.HemisphereLight(0xe4efff, 0x9aaabe, 1.65)
   scene.add(bike, sun, sky)
   const snow = new T.Mesh(
-    new T.PlaneGeometry(260, 260),
+    new T.PlaneGeometry(260, 260 + forestStartZ),
     new T.MeshStandardMaterial({ color: 0xc2d4eb }),
   )
   snow.rotation.x = -Math.PI / 2
+  snow.position.z = forestStartZ / 2
   scene.add(snow)
   let seed = 127
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < Math.round((2400 * (212 + forestStartZ)) / 212); i++) {
     const x = random() * 212 - 106,
-      z = random() * 212 - 106
-    if (!clearing(x, z) && Math.abs(x - trail(z)) > 3.1 && x * x + z * z > 25)
+      z = random() * (212 + forestStartZ) - 106
+    if (!clearing(x, z) && Math.abs(x - trail(z)) > 3.1 && x * x + (z - forestStartZ) ** 2 > 25)
       trees.push({ x, z, size: 0.5 + random() * 0.78 })
   }
   let ground: Ground = () => 0
@@ -65,10 +69,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     // Twin packed tracks through the clearing.
     for (const side of [-1, 1]) {
       const path = []
-      for (let z = -96; z <= 96; z++) path.push(new T.Vector3(trail(z) + side * 0.34, -0.147, z))
+      for (let z = -96; z <= 96 + forestStartZ; z++)
+        path.push(new T.Vector3(trail(z) + side * 0.34, -0.147, z))
       scene.add(
         new T.Mesh(
-          new T.TubeGeometry(new T.CatmullRomCurve3(path), 192, 0.18, 8),
+          new T.TubeGeometry(new T.CatmullRomCurve3(path), 192 + forestStartZ, 0.18, 8),
           new T.MeshBasicMaterial({ color: 0xb1c7df }),
         ),
       )
@@ -85,7 +90,9 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     new T.Vector3(doorX - 13.5, 0, doorZ - 9.85),
     new T.Vector3(doorX - 8.5, 2.7, doorZ - 9.64),
   )
+  const stains = vehicleStains(bike)
   const impacts = forestImpacts(scene, ground, software)
+  const branches = createBranches(scene, trees, impacts.shed)
   const bear = createBear(scene, ground, impacts.blood)
   const wildlife = createWildlife(scene, trees, ground)
   const pack = createPack(scene, doorX, free, cabin.openDoor, impacts.blood, ground)
@@ -182,6 +189,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     reply = ''
     sky.intensity = software ? 1.65 : 0.94
     bear.reset()
+    branches.reset()
+    stains.reset()
     impacts.reset()
     wildlife.reset()
     pack.reset()
@@ -204,13 +213,17 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return false
     if (Math.abs(x - doorX + 2.38) < 1 + r && Math.abs(z - doorZ - 0.44) < 0.38 + r) return false
     return (
-      Math.max(Math.abs(x), Math.abs(z)) < 94 &&
+      Math.abs(x) < 94 &&
+      z > -94 &&
+      z < 94 + forestStartZ &&
       !trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < r * r)
     )
   }
   function reset(camera: T.PerspectiveCamera) {
     sky.intensity = software ? 1.65 : 0.94
     bear.reset()
+    branches.reset()
+    stains.reset()
     impacts.reset()
     wildlife.reset()
     pack.reset()
@@ -219,9 +232,23 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     range.reset()
     riding = false
     speed = 0
-    bike.position.set(0, 0, 0)
+    bike.position.set(0, 0, forestStartZ)
     bike.rotation.y = 0
-    camera.position.set(1.35, 1.69, 2.35)
+    camera.position.set(1.35, 1.69, forestStartZ + 2.35)
+  }
+  function dismount(p: T.Vector3, yaw: number) {
+    const b = bike.position
+    for (let i = 0; i < 16; i++) {
+      const angle = yaw + (i * Math.PI) / 8
+      const x = b.x + 1.95 * Math.cos(angle),
+        z = b.z - 1.95 * Math.sin(angle)
+      if (!free(x, z, 0.44)) continue
+      p.set(x, 1.69, z)
+      riding = false
+      speed = 0
+      return true
+    }
+    return false
   }
   function update(
     camera: T.PerspectiveCamera,
@@ -257,6 +284,10 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       snowfall?.(p, dt)
       return bear.fall(camera, dt)
     }
+    if (!inside && (bear.dragging || (action && bear.nearby(p)))) {
+      snowfall?.(p, dt)
+      return bear.drag(camera, dt, yaw, pitch)
+    }
     range.updateVisibility(p)
     const distance = Math.hypot(p.x - doorX, p.z - doorZ)
     if (action && !inside && !riding && range.canTake(p)) {
@@ -264,7 +295,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       range.take()
       action = false
     }
-    const bikeNear = Math.hypot(p.x - b.x, p.z - b.z) < 3.3
+    const bikeNear = !bear.blocking() && Math.hypot(p.x - b.x, p.z - b.z) < 3.3
     const canGather =
       !inside &&
       !riding &&
@@ -315,21 +346,13 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return { yaw, pitch, near: true, label: 'E · В лес', hint: reply || narration }
     }
     if (action && riding) {
-      for (let i = 0; i < 16; i++) {
-        const angle = yaw + (i * Math.PI) / 8
-        const x = b.x + 1.95 * Math.cos(angle),
-          z = b.z - 1.95 * Math.sin(angle)
-        if (!free(x, z, 0.44)) continue
-        p.set(x, 1.69, z)
-        yaw = Math.atan2(x - b.x, z - b.z)
+      if (dismount(p, yaw)) {
+        yaw = Math.atan2(p.x - b.x, p.z - b.z)
         pitch = -0.47
         if (distance < 9) {
-          yaw = Math.atan2(x - doorX, z - doorZ)
+          yaw = Math.atan2(p.x - doorX, p.z - doorZ)
           pitch = -0.1
         }
-        riding = false
-        speed = 0
-        break
       }
     } else if (action && !pack.active && !camp.broken && bikeNear) {
       if (range.mode === 'hands') range.pocket()
@@ -356,19 +379,54 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       if (clear(x, p.z)) p.x = x
       if (clear(p.x, z)) p.z = z
     }
+    if (riding && Math.abs(speed) > 0.1 && dt > 0) {
+      const direction = new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(
+        Math.sign(speed),
+      )
+      for (const animal of wildlife.targets) {
+        if (touchesBike(bike, animal, 0.19) && wildlife.hit(animal, direction)) {
+          stains.hit(animal)
+          impacts.blood(animal.position, direction, true)
+        }
+      }
+      const stag = range.stag
+      if (stag && touchesBike(bike, stag, 0.55)) {
+        stains.hit(stag)
+        range.killStag()
+        impacts.blood(stag.position.clone().setY(1), direction, true)
+        pack.start()
+        dismount(p, yaw)
+      }
+    }
     if (bear.advance(dt, b, riding ? speed : 0, camera, yaw)) {
+      stains.hit()
       riding = false
       speed = 0
       return bear.fall(camera, 0)
     }
     snowfall?.(p, dt)
     const vibration = riding ? speed * 0.00065 * Math.sin(performance.now() * 0.012) : 0
-    camera.rotation.set(pitch + vibration, yaw, vibration * 0.45, 'YXZ')
+    const kick = branches.update(p, yaw, riding ? speed : 0, dt)
+    camera.rotation.set(
+      pitch + vibration - Math.abs(kick) * 0.6,
+      yaw,
+      vibration * 0.45 + kick,
+      'YXZ',
+    )
     const atDoor =
       !pack.active && !riding && Math.hypot(p.x - doorX, p.z - doorZ) < 2.2 && p.z > doorZ
     const gather = canChop ? camp.nearby(p) : ''
     camp.pose(camera, holdingAxe)
     const score = range.tick(camera, dt)
+    if (bear.nearby(p))
+      return {
+        yaw,
+        pitch,
+        riding: false,
+        near: true,
+        label: 'E · Оттащить',
+        hint: 'Оттащи медвежонка на обочину',
+      }
     const pickup = !riding && range.canTake(p)
     const carrying = range.mode === 'pocket' || range.mode === 'hands'
     const atRange = !riding && range.close(p) && p.x < doorX - 5
@@ -395,6 +453,9 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           : gather || null,
       hint:
         pack.hint(p, yaw) ||
+        (bear.blocking() && !inside && Math.hypot(p.x - b.x, p.z - b.z) < 9
+          ? 'Дорога перекрыта · Подойди к медвежонку'
+          : '') ||
         camp.message ||
         (bikeNear && camp.broken ? (camp.burning ? 'Мотособака горит' : 'Мотор сломан') : '') ||
         (pickup

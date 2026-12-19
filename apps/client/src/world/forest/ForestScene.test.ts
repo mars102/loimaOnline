@@ -1,3 +1,4 @@
+import { forestStartZ } from '@loima/shared'
 import { createPack } from './Pack'
 import { createCamp } from './Camp'
 import { Scene, Group, Vector3 } from 'three'
@@ -34,18 +35,34 @@ function forestFixture() {
   forest.reset(camera)
   return { forest, camera, p, play, pause, hunt }
 }
-it('throws the rider off at full speed, then allows remounting', () => {
+it('blocks remounting until the cub has been dragged off the trail', () => {
   const { forest, camera, p } = forestFixture()
-  const step = (action = false) => forest.update(camera, 0, 0, 1, 0, 0.02, action)
+  let driving = true
+  const step = (action = false) =>
+    forest.update(camera, driving ? Math.atan2(p.x - trail(p.z - 1), 1) : 0, 0, 1, 0, 0.02, action)
   let state = step(true)
-  for (let i = 0; i < 110 && state.riding; i++) state = step()
-  expect(state.hint).toContain('Медведь')
+  for (let i = 0; i < 1300 && state.riding; i++) state = step()
+  driving = false
+  expect(p.z).toBeLessThan(-60)
+  expect(state.hint).toContain('Медвежонок')
+  expect(forest.scene.getObjectByName('Брызги на мотособаке')?.visible).toBe(true)
   expect(forest.engineSpeed).toBeNull()
   for (let i = 0; i < 43; i++) step()
   expect(p.y).toBeLessThan(0.8)
   expect(step(true).riding).toBe(false)
   for (let i = 0; i < 64; i++) step()
   expect(p.y).toBeCloseTo(1.69)
+  expect(step(true).riding).toBe(false)
+  expect(forest.engineSpeed).toBeNull()
+  const cub = forest.scene.getObjectByName('Медвежонок')!
+  for (let i = 0; i < 60; i++) {
+    state = step()
+    if (state.label === 'E · Оттащить') break
+  }
+  expect(state.label).toBe('E · Оттащить')
+  expect(step(true).riding).toBe(false)
+  for (let i = 0; i < 72; i++) expect(step(true).riding).toBe(false)
+  expect(Math.abs(cub.position.x - trail(cub.position.z))).toBeGreaterThan(2)
   expect(step(true).riding).toBe(true)
   for (let i = 0; i < 35; i++) expect(step().riding).toBe(true)
 })
@@ -53,9 +70,10 @@ it('drives the trail, plays the greeting and returns via the rear door', () => {
   const { forest, camera, p, play, pause, hunt } = forestFixture()
   let state = forest.update(camera, 0, 0, 0, 0, 0, true)
   expect(state.riding).toBe(true)
-  for (let i = 0; i < 1100 && p.z > -78; i++) {
+  for (let i = 0; i < 2600 && p.z > -78; i++) {
     state = forest.update(camera, Math.atan2(p.x - trail(p.z - 1), 1), 0, 0.65, 0, 0.02, false)
   }
+  expect(forestStartZ - p.z).toBeGreaterThan(245)
   expect(p.z).toBeLessThan(-77)
   state = forest.update(camera, state.yaw, 0, 0, 0, 0, true)
   for (let i = 0; i < 90 && state.label !== 'E · Войти'; i++)
@@ -309,4 +327,40 @@ it('ignores legacy purchases, preserves an untraded bottle and resets a finished
   expect(hunt.cannedFood).toBe(0)
   expect(hunt.buy()).toBe(true)
   expect(old.get('loima.achievement.stag')).toBe('1')
+})
+
+it('sheds snow on the moving rider and clears it on reset', () => {
+  const { forest, camera } = forestFixture()
+  const powder = forest.scene.getObjectByName('Falling snow')!
+  expect(powder.visible).toBe(false)
+  forest.update(camera, 0, 0, 0, 0, 0, true)
+  let hit = false
+  for (let i = 0; i < 60; i++) {
+    const state = forest.update(camera, 0, 0, 1, 0, 0.02, false)
+    if (powder.visible && Math.abs(camera.rotation.z) > 0.03) {
+      expect(state.riding).toBe(true)
+      expect(state.yaw).toBe(0)
+      hit = true
+      break
+    }
+  }
+  expect(hit).toBe(true)
+  forest.reset(camera)
+  expect(powder.visible).toBe(false)
+})
+
+it('leaves blood after running over a hare and clears it on reset', () => {
+  const { forest, camera } = forestFixture()
+  const spots = forest.scene.getObjectByName('Брызги на мотособаке')!
+  const hare = forest.scene.getObjectByName('Hare')!
+  forest.update(camera, 0, 0, 0, 0, 0, true)
+  spots.parent!.position.set(hare.position.x, 0, hare.position.z + 1)
+  camera.position.copy(spots.parent!.position)
+  for (let i = 0; i < 65; i++) forest.update(camera, 0, 0, 1, 0, 0.02, false)
+  expect(hare.userData.dead).toBe(true)
+  expect(spots.visible).toBe(true)
+  expect(forest.scene.getObjectByName('Blood on snow')?.visible).toBe(true)
+  forest.reset(camera)
+  expect(spots.visible).toBe(false)
+  expect(hare.userData.dead).toBe(false)
 })

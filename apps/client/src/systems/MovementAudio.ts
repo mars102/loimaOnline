@@ -115,3 +115,9 @@ export function movement(dt: number, distance: number, surface: Surface, speed: 
     (running ? 1.15 : 1) * (0.95 + Math.random() * 0.1),
   )
 }
+
+export function branchRustle(force: number) {
+  if (!ctx || !bank || ctx.state !== 'running') return
+  source(ctx, bank, 4, 0.13, 0.34 * force, 1.65)
+  source(ctx, bank, 0.5, 0.36, 0.56 * force, 1.32)
+}

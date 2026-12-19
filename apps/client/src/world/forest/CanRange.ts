@@ -230,6 +230,17 @@ export function createRange(scene: T.Scene, x: number, z: number) {
     gun.world.position.set(p.x, height + 0.065, p.z)
     gun.world.visible = true
   }
+  function killStag() {
+    deer.fall()
+
+    notice = 5
+    earned = true
+    try {
+      localStorage.setItem(key, '1')
+    } catch {
+      /* Keep the award in memory. */
+    }
+  }
   function fire(
     camera: T.PerspectiveCamera,
     blocked: (ray: T.Raycaster, distance: number) => boolean,
@@ -258,15 +269,8 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       hits++
       if (hits === cans.length) refresh = 4
     } else if (target) {
-      deer.fall()
+      killStag()
       onKill(first.point, ray.ray.direction)
-      notice = 5
-      earned = true
-      try {
-        localStorage.setItem(key, '1')
-      } catch {
-        /* Keep the award in memory. */
-      }
     }
     if (camera.position.distanceTo(clearing.position) < 12) shots++
     gun.shoot()
@@ -305,6 +309,10 @@ export function createRange(scene: T.Scene, x: number, z: number) {
     },
     aim: gun.aim,
     summon: deer.summon,
+    get stag() {
+      return deer.alive ? deer.root : null
+    },
+    killStag,
     get summoned() {
       return deer.summoned
     },
