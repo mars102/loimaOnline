@@ -364,3 +364,19 @@ it('leaves blood after running over a hare and clears it on reset', () => {
   expect(spots.visible).toBe(false)
   expect(hare.userData.dead).toBe(false)
 })
+
+it('renders the range and its shotgun together all the way from the cabin', () => {
+  const { forest, camera } = forestFixture()
+  const range = forest.scene.getObjectByName('Тир')!
+  const gun = forest.scene.getObjectByName('Ружьё на поляне')!
+  for (const x of [-3, -4, -5, -7, -9]) {
+    camera.position.set(x, 1.69, -82)
+    forest.update(camera, 0, 0, 0, 0, 0.02, false)
+    expect(range.visible).toBe(true)
+    expect(gun.visible).toBe(true)
+  }
+  camera.position.set(0, 1.69, forestStartZ)
+  forest.update(camera, 0, 0, 0, 0, 0.02, false)
+  expect(range.visible).toBe(false)
+  expect(gun.visible).toBe(false)
+})

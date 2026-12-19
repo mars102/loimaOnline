@@ -1,7 +1,7 @@
 # Managed by loima-online
 server {
     listen 80;
-    server_name loimaonline.ru;
+    server_name __DOMAIN__;
     location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; }
     location / {
         resolver 127.0.0.11 valid=10s ipv6=off;

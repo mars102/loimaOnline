@@ -127,6 +127,19 @@ export function winter(
     groups[2].push(spruce)
     trees.push(spruce)
   }
+  // Close the sightline from the road while keeping the route beside the cabin open.
+  for (const [x, z] of [
+    [-5, -80.45],
+    [-4.3, -79.4],
+    [-3.4, -78.8],
+    [-5.7, -84.6],
+    [-5, -85.6],
+    [-5.7, -86.7],
+  ]) {
+    const spruce = { x, z, size: 0.56 }
+    groups[2].push(spruce)
+    trees.push(spruce)
+  }
   const dummy = new T.Object3D()
   function batch(
     items: ForestTree[],

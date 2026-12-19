@@ -74,6 +74,7 @@ function sound() {
 
 export function createRange(scene: T.Scene, x: number, z: number) {
   const clearing = new T.Group()
+  clearing.name = 'Тир'
   clearing.position.set(x, 0, z)
   scene.add(clearing)
   const wood = 0x875137
@@ -115,8 +116,10 @@ export function createRange(scene: T.Scene, x: number, z: number) {
   const map = new T.CanvasTexture(sign)
   map.colorSpace = T.SRGBColorSpace
   const label = new T.Mesh(new T.PlaneGeometry(1.7, 0.53), new T.MeshBasicMaterial({ map }))
-  label.position.set(-1.35, 1.66, 0.35)
+  map.anisotropy = 4
+  label.position.set(-1.35 + 0.075 * Math.sin(0.91), 1.66, 0.35 + 0.075 * Math.cos(0.91))
   label.rotation.y = 0.91
+  box(clearing, wood, -1.35, 1.66, 0.35, 1.75, 0.58, 0.13).rotation.y = 0.91
   clearing.add(label)
   box(clearing, wood, -1.35, 0.97, 0.35, 0.1, 1.94, 0.1)
   const tableX = x + 1.23,
@@ -173,6 +176,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
   })
   const { play, click } = sound()
   const gun = doubleBarrel(scene, click)
+  gun.world.name = 'Ружьё на поляне'
   const ray = new T.Raycaster()
   const deer = createStag(scene)
   let mode: 'table' | 'hands' | 'pocket' | 'snow' = 'table'
@@ -191,7 +195,8 @@ export function createRange(scene: T.Scene, x: number, z: number) {
   function reset() {
     gun.reset()
     mode = 'table'
-    gun.world.visible = true
+    clearing.visible = false
+    gun.world.visible = false
     gun.world.position.set(tableX + 0.14, 1.292, tableZ)
     deer.reset()
     cooldown = notice = 0
@@ -323,8 +328,9 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       return gun.reloading
     },
     updateVisibility(p: T.Vector3) {
-      // The tree screen hides the lane on the approach, including gaps between branches.
-      clearing.visible = p.x < x + 6 || p.z < z - 1
+      // The spruce screen hides the approach. Cull only beyond the fog.
+      clearing.visible = p.distanceToSquared(clearing.position) < 50 ** 2
+      if (mode === 'table') gun.world.visible = clearing.visible
     },
     get mode() {
       return mode

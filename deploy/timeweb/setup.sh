@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-conf=/root/investhold-prod/nginx/conf.d/zz-loimaonline.conf
-proxy=investhold-nginx
-domain=loimaonline.ru
+conf=__PROXY_CONF__
+proxy=__PROXY_CONTAINER__
+domain=__DOMAIN__
 nginx_cmd(){ docker exec "$proxy" nginx "$@"; }
 install_site(){
   local previous
@@ -42,12 +42,12 @@ case "${1:-}" in
     ;;
   https)
     check_site http
-    docker volume inspect investhold-prod_letsencrypt investhold-prod_certbot_www >/dev/null
+    docker volume inspect __TLS_VOLUME__ __ACME_VOLUME__ >/dev/null
     read -rp 'Email for Let’s Encrypt: ' email
     test -n "$email"
-    docker run --rm -v investhold-prod_letsencrypt:/etc/letsencrypt -v investhold-prod_certbot_www:/var/www/certbot certbot/certbot certonly --webroot -w /var/www/certbot --agree-tos --non-interactive --email "$email" --cert-name "$domain" -d "$domain"
+    docker run --rm -v __TLS_VOLUME__:/etc/letsencrypt -v __ACME_VOLUME__:/var/www/certbot certbot/certbot certonly --webroot -w /var/www/certbot --agree-tos --non-interactive --email "$email" --cert-name "$domain" -d "$domain"
     install_site https
-    echo 'https://loimaonline.ru OK'
+    echo 'https://__DOMAIN__ OK'
     ;;
   *) echo 'Usage: bash setup.sh http|https'; exit 2 ;;
 esac
