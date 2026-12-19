@@ -1,3 +1,4 @@
+import { boarding, createBus } from './Bus'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -73,7 +74,12 @@ function vehicle(wagon: boolean) {
   return { root, tail, wheels }
 }
 
-export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: boolean) {
+export function traffic(
+  scene: T.Scene,
+  lane: T.CatmullRomCurve3,
+  software: boolean,
+  stopCenter?: T.Vector3,
+) {
   const group = new T.Group()
   group.name = 'Движение на Лальск'
   scene.add(group)
@@ -87,10 +93,25 @@ export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: bool
       }).i *
       length) /
     400
-  const cars = [1, -1].map((dir, i) => ({
-    ...vehicle(i === 1),
+  const bus = stopCenter ? createBus() : undefined
+  const station = stopCenter
+    ? lane
+        .getSpacedPoints(1000)
+        .reduce(
+          (best, p, i) =>
+            p.distanceToSquared(stopCenter) < best.dist
+              ? { dist: p.distanceToSquared(stopCenter), d: (i * length) / 1000 }
+              : best,
+          { dist: Infinity, d: 0 },
+        ).d + 2.75
+    : 0
+  let dwell = 0
+  const cars = (bus ? [1, -1, -1] : [1, -1]).map((dir, i) => ({
+    ...((i === 2 && bus) || vehicle(i === 1)),
+    half: i === 2 ? 3.56 : 2.17,
+    width: i === 2 ? 1.32 : 0.87,
     dir,
-    d: middle - dir * (i ? 58 : 32),
+    d: i === 2 ? station + 34 : middle - dir * (i ? 68 : 32),
     speed: 0,
     limit: i ? 7.4 : 8.6,
     last: new T.Vector3(),
@@ -110,6 +131,17 @@ export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: bool
     place(car)
     car.last.copy(car.root.position)
     group.add(car.root)
+  }
+  const service = bus ? boarding(group, bus.door) : undefined
+  if (service) {
+    const coach = cars[2]
+    const start = coach.d
+    coach.d = station
+    place(coach)
+    service.platform.position.copy(coach.root.position)
+    service.platform.rotation.copy(coach.root.rotation)
+    coach.d = start
+    place(coach)
   }
   const lamp = new T.SpotLight(0xffe1ad, 0, 16, 0.47, 0.6, 1.45)
   if (!software) scene.add(lamp, lamp.target)
@@ -151,12 +183,12 @@ export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: bool
     car.last.copy(p)
   }
   function blocks(x: number, z: number) {
-    return cars.some(({ root }) => {
+    return cars.some(({ root, half, width }) => {
       const dx = x - root.position.x,
         dz = z - root.position.z,
         s = Math.sin(root.rotation.y),
         c = Math.cos(root.rotation.y)
-      return Math.abs(dx * s + dz * c) < 2.47 && Math.abs(dx * c - dz * s) < 1.17
+      return Math.abs(dx * s + dz * c) < half + 0.3 && Math.abs(dx * c - dz * s) < width + 0.3
     })
   }
   function stop() {
@@ -176,14 +208,28 @@ export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: bool
         p = root.position,
         s = Math.sin(root.rotation.y),
         c = Math.cos(root.rotation.y)
+      const coach = root === bus?.root
       let gap = 30
+      if (coach && dwell < 9.6) {
+        const remaining = car.d - station
+        if (remaining < 0.001) {
+          dwell += dt
+          service?.animate(dwell)
+          gap = 0
+        } else gap = Math.min(gap, remaining)
+      }
+      for (const other of cars) {
+        if (other === car || other.dir !== car.dir) continue
+        const ahead = (other.d - car.d) * car.dir
+        if (ahead > 0) gap = Math.min(gap, ahead - car.half - other.half - 1.6)
+      }
       function yieldTo(point: T.Vector3) {
         const dx = point.x - p.x,
           dz = point.z - p.z,
           forward = dx * s + dz * c
         const lateral = Math.abs(dx * c - dz * s)
-        if (forward > 0 && lateral < (forward > 2.47 ? 1.46 : 1.17))
-          gap = Math.min(gap, forward - 3.1)
+        if (forward > 0 && lateral < car.width + (forward > car.half + 0.3 ? 0.59 : 0.3))
+          gap = Math.min(gap, forward - car.half - 0.93)
       }
       yieldTo(camera.position)
       for (const person of people.children) yieldTo(person.position)
@@ -193,11 +239,15 @@ export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: bool
       if (travel === 0) car.speed = 0
       car.d += travel * car.dir
       if (car.d < 0 || car.d > length) {
+        if (coach) {
+          dwell = 0
+          service?.animate(0)
+        }
         car.d = car.dir > 0 ? 0 : length
         place(car)
         car.last.copy(p)
       } else place(car)
-      for (const wheel of car.wheels) wheel.rotation.x += travel / 0.346
+      for (const wheel of car.wheels) wheel.rotation.x += travel / (coach ? 0.45 : 0.346)
       car.tail.color.setHex(target < car.limit ? 0xff2411 : 0x95100a)
       const dx = p.x - camera.position.x,
         dz = p.z - camera.position.z,
@@ -207,7 +257,7 @@ export function traffic(scene: T.Scene, lane: T.CatmullRomCurve3, software: bool
       if (!software) track(car)
       if (dist < nearest) {
         nearest = dist
-        lamp.position.set(p.x + s * 2.23, 0.83, p.z + c * 2.23)
+        lamp.position.set(p.x + s * (car.half + 0.06), 0.83, p.z + c * (car.half + 0.06))
         lamp.target.position.set(p.x + s * 9, 0, p.z + c * 9)
       }
       const yaw = camera.rotation.y

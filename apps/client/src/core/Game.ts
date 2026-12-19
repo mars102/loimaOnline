@@ -38,7 +38,7 @@ const player = createPlayer(scene, renderer instanceof SoftwareRenderer, () => {
 })
 player.dress(hunt.worn)
 const villagers = residents(scene, renderer instanceof SoftwareRenderer)
-const cars = traffic(scene, lane, renderer instanceof SoftwareRenderer)
+const cars = traffic(scene, lane, renderer instanceof SoftwareRenderer, stopCenter)
 if (renderer instanceof SoftwareRenderer) {
   const dynamic = new T.Group()
   scene.add(dynamic)
@@ -175,11 +175,7 @@ let active = false,
   last = performance.now(),
   mapTime = 0
 const spawn = () => {
-  camera.position.copy(
-    shop.localToWorld(
-      new T.Vector3(1.6, 1.69 + drop, 4 + Math.min(12, Math.max(9.8, 12 / camera.aspect))),
-    ),
-  )
+  camera.position.copy(shop.localToWorld(new T.Vector3(1.6, 1.69 + drop, 9.5)))
   yaw = shop.rotation.y + 0.08
   pitch = 0.083
   vertical = 0
