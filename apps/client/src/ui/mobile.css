@@ -567,3 +567,198 @@ body.forest.rescue #winter {
   text-align: center;
   padding: 11px 18px;
 }
+
+/* Keep both thumbs clear of the view when a phone or tablet rotates. */
+@media (pointer: coarse), (max-width: 820px), (max-height: 520px) {
+  #stick {
+    background: radial-gradient(circle, #13232d38 49%, #0c202a77 51%, #091a2499);
+    border: 2px solid #ffffff85;
+    box-shadow:
+      inset 0 0 0 5px #ffffff12,
+      0 3px 14px #0003;
+  }
+  #stick i {
+    background: radial-gradient(circle at 36% 25%, #fff, #d7e7e4 62%, #9fb5b8);
+    border: 2px solid #ffffffba;
+  }
+  #stick:active {
+    border-color: #d7f6a4;
+  }
+  #winter button,
+  #aim,
+  #touch button {
+    touch-action: none;
+  }
+  #winter button {
+    min-height: 44px;
+  }
+  .forest #winter {
+    bottom: auto;
+    left: 50%;
+    top: calc(var(--t) + 50px);
+    transform: translateX(-50%);
+    text-align: center;
+    white-space: normal;
+  }
+  .forest-actions {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .forest:not(.rescue) #winter {
+    width: max-content;
+    max-width: calc(100% - var(--l) - var(--r));
+    padding: 7px;
+  }
+  .forest.indoors #winter {
+    right: auto;
+  }
+}
+
+@media (orientation: landscape) and (pointer: coarse),
+  (orientation: landscape) and (max-height: 520px) {
+  body {
+    --pad: clamp(100px, 32vmin, 152px);
+    --b: max(12px, env(safe-area-inset-bottom));
+  }
+  #touch {
+    left: calc(var(--l) + 10px);
+    right: calc(var(--r) + 10px);
+  }
+  #stick {
+    width: var(--pad);
+  }
+  .forest:not(.rescue) #winter,
+  .forest-actions {
+    display: contents;
+  }
+  .forest:not(.rescue) #winter strong {
+    display: none;
+  }
+  #winter button,
+  #rideHint,
+  #winter .gear {
+    position: fixed;
+    z-index: 4;
+    font-size: 12px;
+  }
+  #winter button {
+    padding: 6px 9px;
+    border: 1px solid #ffffff30;
+    background: #132a38d9;
+  }
+  #winter #bag,
+  #winter #leaveForest {
+    top: var(--t);
+    width: 80px;
+    padding: 4px;
+  }
+  #bag {
+    left: var(--l);
+  }
+  #leaveForest {
+    left: calc(var(--l) + 85px);
+  }
+  .forest:not(.rescue) #rideHint {
+    top: var(--t);
+    left: calc(var(--l) + 172px);
+    right: calc(var(--r) + 102px);
+    width: fit-content;
+    max-width: none;
+    margin: auto;
+    padding: 9px 13px;
+    background: #102431ce;
+    border-radius: 14px;
+    text-align: center;
+    pointer-events: none;
+  }
+  #winter .gear {
+    left: var(--l);
+    top: calc(var(--t) + 49px);
+    gap: 4px;
+  }
+  #winter .gear button {
+    position: static;
+  }
+  #winter #mount {
+    right: var(--r);
+    bottom: calc(var(--b) + 14px);
+    min-height: 54px;
+    min-width: 106px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  #winter :is(#hunt, #replay) {
+    right: var(--r);
+    top: calc(var(--t) + 50px);
+    max-width: 155px;
+    min-height: 44px;
+  }
+  .indoors #winter #hunt {
+    top: calc(var(--t) + 99px);
+  }
+  .shooting #winter #mount {
+    right: calc(var(--r) + 100px);
+    bottom: var(--b);
+    min-height: 44px;
+  }
+  #fire {
+    bottom: var(--b);
+    right: var(--r);
+    width: 76px;
+    height: 76px;
+  }
+  #aim {
+    right: var(--r);
+    bottom: calc(var(--b) + 84px);
+  }
+  #reload {
+    bottom: var(--b);
+    left: calc(var(--l) + var(--pad) + 24px);
+    transform: none;
+  }
+  .forest.rescue #rideHint {
+    position: static;
+  }
+  .trophy {
+    bottom: 22%;
+    font-size: 13px;
+    padding: 8px 14px;
+  }
+}
+
+#torch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  touch-action: manipulation;
+}
+#torch[aria-pressed='true'] {
+  background: #ffe5a0;
+  color: #302617;
+}
+.in-shop #torch,
+.indoors #torch {
+  display: none;
+}
+@media (max-width: 430px) {
+  body:not(.forest) .location {
+    top: calc(var(--t) + 52px);
+  }
+}
+
+#perf {
+  position: fixed;
+  left: var(--l, 24px);
+  top: calc(var(--t, 24px) + 60px);
+  z-index: 6;
+  pointer-events: none;
+  white-space: pre;
+  font: 12px/1.5 monospace;
+  background: #091b23e6;
+  color: #d6ed91;
+  padding: 8px 12px;
+  border-radius: 8px;
+}

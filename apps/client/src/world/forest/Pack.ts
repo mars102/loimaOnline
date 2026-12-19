@@ -374,6 +374,12 @@ export function createPack(
     get health() {
       return hp
     },
+    bearStrike() {
+      hp -= 20
+      if (hp > 0) return false
+      hp = 100
+      return true
+    },
     heal() {
       hp = Math.min(100, hp + 40)
     },

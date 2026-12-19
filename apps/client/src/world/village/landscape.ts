@@ -1,3 +1,4 @@
+import { climate } from '../Weather'
 import * as T from 'three'
 
 // Keep visual variation independent of village layout.
@@ -55,7 +56,13 @@ export function landscape(scene: T.Scene, grass: T.MeshStandardMaterial, sun: T.
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { clouds: { value: clouds }, sunDir: { value: sun.position.clone().normalize() } },
+      uniforms: {
+        daylight: climate.day,
+        storm: climate.storm,
+        wind: climate.wind,
+        clouds: { value: clouds },
+        sunDir: { value: sun.position.clone().normalize() },
+      },
       vertexShader: `
       varying vec3 ray;
       void main(){
@@ -63,20 +70,33 @@ export function landscape(scene: T.Scene, grass: T.MeshStandardMaterial, sun: T.
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
       }`,
       fragmentShader: `
-      uniform sampler2D clouds;
+      uniform float daylight, storm, wind; uniform sampler2D clouds;
       uniform vec3 sunDir;
       varying vec3 ray;
       void main(){
         vec3 d=normalize(ray);
         float h=max(d.y,0.);
         float glow=max(0.,dot(d,sunDir));
-        vec3 sky=mix(vec3(.86,.91,.94),vec3(.37,.54,.73),pow(h,.48));
-        vec2 uv=.19*d.xz/(h+.08);
+        vec3 sky=mix(vec3(.99,.835,.695),vec3(.19,.39,.64),pow(h,.47));
+        vec2 uv=.19*d.xz/(h+.08)+vec2(.002*wind,0.);
         vec2 cloud=texture2D(clouds,uv).rg;
         float density=cloud.r+.22*(texture2D(clouds,uv*3.7).g-.5);
-        vec3 light=mix(vec3(.68,.76,.85),vec3(1.,.99,.96),clamp(.65+3.*(cloud.g-cloud.r),0.,1.));
+        vec3 light=mix(vec3(.57,.64,.76),vec3(1.,.93,.84),clamp(.65+3.*(cloud.g-cloud.r),0.,1.));
         sky=mix(sky,light,smoothstep(.44,.68,density)*smoothstep(.015,.22,h));
-        sky+=vec3(1.,.87,.63)*(.23*pow(glow,12.)+.65*pow(glow,380.));
+        sky+=vec3(1.,.72,.44)*(.24*pow(glow,14.)+.28*pow(glow,220.));
+        sky=mix(min(sky,vec3(1.)),vec3(1.,1.,.99),smoothstep(.99965,.99987,glow));
+        vec3 dusk=mix(vec3(.1,.16,.28),vec3(.025,.045,.11),sqrt(h));
+        float moon=smoothstep(.9992,.9996,glow);
+        dusk+=vec3(.73,.83,.97)*moon;
+        vec2 cell=d.xz/(1.+h)*210.;
+        vec2 id=floor(cell);
+        float seed=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453);
+        float stars=(1.-smoothstep(.02,.17,length(fract(cell)-.5)))*step(.976,seed);
+        dusk+=vec3(.8,.9,1.)*stars*smoothstep(.08,.38,h)*(1.-smoothstep(.4,.62,density));
+        float twilight=4.*daylight*(1.-daylight);
+        sky=mix(dusk,sky,daylight);
+        sky=mix(sky,vec3(1.,.51,.27),twilight*exp(-h*4.)*(.25+.65*glow));
+        sky=mix(sky,mix(vec3(.11,.18,.27),vec3(.61,.69,.78),daylight),storm*.82);
         gl_FragColor=vec4(sky,1.);
       }`,
     }),

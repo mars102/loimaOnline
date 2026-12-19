@@ -1,3 +1,4 @@
+import { forestSound, stopForestSound } from './ForestAudio'
 import url from '../assets/audio/movement.wav?url'
 
 type Surface = 'snow' | 'gravel' | 'wood'
@@ -72,12 +73,20 @@ function stopEngine() {
 }
 
 export function silenceMovement() {
+  stopForestSound()
   stopEngine()
   stride = 0
   rest = 0.4
 }
 
-export function movement(dt: number, distance: number, surface: Surface, speed: number | null) {
+export function movement(
+  dt: number,
+  distance: number,
+  surface: Surface,
+  speed: number | null,
+  forest = false,
+) {
+  if (forest && ctx?.state === 'running' && !document.hidden) forestSound(ctx)
   if (!ctx || !bank || ctx.state !== 'running' || document.hidden) return
   if (speed !== null) {
     const now = ctx.currentTime
@@ -126,4 +135,33 @@ export function branchRustle(force: number) {
   if (!ctx || !bank || ctx.state !== 'running') return
   source(ctx, bank, 4, 0.13, 0.34 * force, 1.65)
   source(ctx, bank, 0.5, 0.36, 0.56 * force, 1.32)
+}
+
+export function growl() {
+  const audio = outdoorAudio()
+  if (!audio) return
+  const now = audio.currentTime
+  const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * 1.35), audio.sampleRate)
+  const samples = buffer.getChannelData(0)
+  let phase = 0
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / audio.sampleRate
+    phase += (2 * Math.PI * (62 + 19 * Math.sin(t * 3) + 4 * Math.sin(t * 45))) / audio.sampleRate
+    samples[i] =
+      (Math.sin(phase) +
+        0.55 * Math.sin(phase * 3) +
+        0.45 * Math.sin(phase * 5) +
+        Math.random() -
+        0.5) *
+      0.24 *
+      (0.74 + 0.26 * Math.sin(t * 85)) *
+      Math.sin((Math.PI * t) / 1.35)
+  }
+  const sound = audio.createBufferSource(),
+    filter = audio.createBiquadFilter()
+  sound.buffer = buffer
+  filter.frequency.setValueAtTime(930, now)
+  filter.frequency.exponentialRampToValueAtTime(270, now + 1.35)
+  sound.connect(filter).connect(audio.destination)
+  sound.start(now)
 }

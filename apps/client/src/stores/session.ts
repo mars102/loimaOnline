@@ -3,6 +3,12 @@ type Stage = 'loading' | 'ready' | 'playing' | 'failed'
 export const useSession = defineStore('session', {
   state: () => ({
     stage: 'loading' as Stage,
+    period: 'night',
+    forecast: 'clear',
+    quality: 'auto',
+    monitor: false,
+    metrics: '',
+    torch: false,
     requested: false,
     notice: '',
     insideShop: false,

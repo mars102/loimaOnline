@@ -1,3 +1,6 @@
+import { graphics, profiles } from './Graphics'
+import { climate } from '../world/Weather'
+import { weather } from '../world/Weather'
 import { movement, silenceMovement, unlockMovement } from '../systems/MovementAudio'
 import { createShopInterior } from '../world/village/ShopInterior'
 import { Hunt } from '../systems/Hunt'
@@ -8,6 +11,8 @@ import { createForest } from '../world/forest/ForestScene'
 import { drop, walkingHeight } from '../world/village/terrain'
 import {
   renderer,
+  resizeView,
+  villageWeather,
   scene,
   camera,
   shop,
@@ -22,7 +27,7 @@ import {
 } from '../world/village/VillageScene'
 import { useSession } from '../stores/session'
 const session = useSession()
-const hunt = new Hunt()
+const hunt = new Hunt(true)
 const storeDoor = shop.localToWorld(new T.Vector3(7.84, 0, 4.55))
 function shopDistance() {
   return Math.hypot(camera.position.x - storeDoor.x, camera.position.z - storeDoor.z)
@@ -44,8 +49,6 @@ export function purchase(product: 'can' | 'bottle') {
 }
 let interior: T.Scene | undefined
 const outside = new T.Vector3()
-let outsideYaw = 0,
-  outsidePitch = 0
 function shopAction() {
   if (Math.abs(camera.position.x) < 0.94) {
     if (camera.position.z < 0.48) return 'F · Поговорить с Верой'
@@ -62,8 +65,10 @@ function exitShop() {
   document.body.classList.remove('in-shop')
   keys.clear()
   camera.position.copy(outside)
-  yaw = outsideYaw
-  pitch = outsidePitch
+  const dx = outside.x - stopCenter.x
+  const dz = outside.z - stopCenter.z
+  yaw = Math.atan2(dx, dz)
+  pitch = Math.atan2(stopCenter.y + 1.35 - outside.y, Math.hypot(dx, dz))
   camera.rotation.set(pitch, yaw, 0, 'YXZ')
   redraw = true
   refreshShop()
@@ -86,8 +91,6 @@ export function huntAction() {
   } else if (shopDistance() < 3.2) {
     interior ??= createShopInterior()
     outside.copy(camera.position)
-    outsideYaw = yaw
-    outsidePitch = pitch
     keys.clear()
     session.insideShop = true
     document.body.classList.add('in-shop')
@@ -336,6 +339,11 @@ function resumeAudio() {
 document.addEventListener('pointerdown', resumeAudio, { passive: true })
 document.addEventListener('keydown', resumeAudio)
 document.addEventListener('keydown', (e) => {
+  if (e.code === 'F3') {
+    e.preventDefault()
+    if (!e.repeat) session.monitor = !session.monitor
+    return
+  }
   if (session.bag) {
     if (!e.repeat && (e.code === 'KeyI' || e.code === 'Escape')) backpack()
     return
@@ -360,6 +368,7 @@ document.addEventListener('keydown', (e) => {
   if (!session.insideShop && e.code === 'KeyM') $('mapToggle').click()
   if (started && $('about').classList.contains('hidden')) {
     active = true
+    if (e.code === 'KeyL' && !e.repeat) session.torch = !session.torch
     if (e.code === 'KeyF') {
       if (!e.repeat) huntAction()
       return
@@ -390,7 +399,9 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => keys.delete(e.code))
 window.addEventListener('blur', () => keys.clear())
 function look(dx: number, dy: number) {
-  const sensitivity = compact.matches ? 0.005 : 0.0023
+  const sensitivity = compact.matches
+    ? T.MathUtils.clamp(1.95 / Math.min(innerWidth, innerHeight), 0.0032, 0.0055)
+    : 0.0023
   yaw -= dx * sensitivity * (session.aiming ? 0.29 : session.shooting ? 0.63 : 1)
   pitch = Math.max(
     -1.35,
@@ -456,15 +467,35 @@ document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => {
 })
 // Snowfall refreshes the resting outdoor view at a lower frame rate.
 const lastView = new T.Matrix4()
+let lastTorch = session.torch
 let redraw = true
 canvas.addEventListener('webglcontextrestored', () => {
   redraw = true
   if (renderer instanceof T.WebGLRenderer) renderer.shadowMap.needsUpdate = true
 })
+let quality = graphics.resolve(session.quality)
+let statsSince = 0,
+  rendered = 0,
+  callbacks = 0
+const labels = { low: 'Экономная', normal: 'Средняя', high: 'Высокая', ultra: 'Ультра' }
 function frame(now: number) {
   requestAnimationFrame(frame)
-  const dt = Math.min(0.05, (now - last) / 1000)
+  const ms = now - last
+  const dt = Math.min(0.05, ms / 1000)
+  const level = graphics.resolve(session.quality)
+  climate.reach = profiles[level].reach
+  climate.particles = profiles[level].flakes
   last = now
+  if (quality !== level) {
+    quality = level
+    resizeView()
+    redraw = true
+  }
+  if (lastTorch !== session.torch) {
+    lastTorch = session.torch
+    redraw = true
+  }
+  weather(active && started ? dt : 0, session.period, session.forecast, session.torch)
   if (active && started) {
     const { x: oldX, z: oldZ } = camera.position
     const wasForest = inForest
@@ -518,10 +549,11 @@ function frame(now: number) {
       }
     }
     const distance = Math.hypot(camera.position.x - oldX, camera.position.z - oldZ)
+    graphics.sample(ms, session.quality === 'auto' && !document.hidden && distance > 0.0001)
     if (wasForest !== inForest || (inForest && (wasInside !== forest.indoors || forest.rescuing))) {
       silenceMovement()
     } else if (inForest) {
-      movement(dt, distance, forest.indoors ? 'wood' : 'snow', forest.engineSpeed)
+      movement(dt, distance, forest.indoors ? 'wood' : 'snow', forest.engineSpeed, !forest.indoors)
     } else {
       movement(
         dt,
@@ -530,7 +562,10 @@ function frame(now: number) {
         null,
       )
     }
-  } else silenceMovement()
+  } else {
+    graphics.sample(ms, false)
+    silenceMovement()
+  }
   if (!inForest && !session.insideShop && now - mapTime > 110) {
     mapTime = now
     refreshShop()
@@ -565,19 +600,54 @@ function frame(now: number) {
     redraw ||
     !lastView.equals(camera.matrix)
   ) {
+    if (!inForest && !session.insideShop) villageWeather(camera)
     renderer.render(
       session.insideShop && interior ? interior : inForest ? forest.scene : scene,
       camera,
     )
+    rendered++
     lastView.copy(camera.matrix)
     redraw = false
   }
+  callbacks++
+  if (!session.monitor || document.hidden || !active) {
+    statsSince = now
+    rendered = callbacks = 0
+  } else if (now - statsSince >= 600) {
+    const secs = (now - statsSince) / 1000
+    const location = inForest
+      ? forest.indoors
+        ? 'Будка'
+        : 'Лес'
+      : session.insideShop
+        ? 'Магазин'
+        : 'Лойма'
+    const info = renderer instanceof T.WebGLRenderer ? renderer.info : null
+    session.metrics = [
+      location + ' · ' + labels[quality] + ' · ' + canvas.width + '×' + canvas.height,
+      Math.round(rendered / secs) + ' FPS · ' + ((secs * 1000) / callbacks).toFixed(1) + ' мс/цикл',
+      ...(info
+        ? [
+            'Вызовы ' + info.render.calls + ' · △ ' + info.render.triangles.toLocaleString('ru'),
+            'Текстуры ' + info.memory.textures + ' · Геометрии ' + info.memory.geometries,
+          ]
+        : ['Программная отрисовка']),
+    ].join('\n')
+    statsSince = now
+    rendered = callbacks = 0
+  }
 }
-window.addEventListener('resize', () => {
-  redraw = true
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight)
-})
+let resizeFrame = 0
+function scheduleResize() {
+  drag = null
+  cancelAnimationFrame(resizeFrame)
+  resizeFrame = requestAnimationFrame(() => {
+    resizeView()
+    redraw = true
+  })
+}
+window.addEventListener('resize', scheduleResize)
+window.visualViewport?.addEventListener('resize', scheduleResize)
+screen.orientation?.addEventListener('change', scheduleResize)
 drawMap(yaw)
 requestAnimationFrame(frame)

@@ -39,7 +39,7 @@ defineEmits<{
       {{ session.huntLabel }}
     </button>
     <button id="replay" @click="$emit('replay')">Повторить реплику</button>
-    <div>
+    <div class="forest-actions">
       <button id="mount" :hidden="!session.near" @click="$emit('interact')">
         {{ session.action }}
       </button>

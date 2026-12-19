@@ -3,10 +3,12 @@ import { onMounted, shallowRef } from 'vue'
 import LoadingScreen from './ui/LoadingScreen.vue'
 import ShopCounter from './ui/ShopCounter.vue'
 import WinterHud from './ui/WinterHud.vue'
+import { displaySettings } from './stores/display'
 import { useSession } from './stores/session'
 import { unlockMovement } from './systems/MovementAudio'
 import { loadGame } from './core/AssetManager'
 const session = useSession()
+displaySettings(session)
 const game = shallowRef<Awaited<ReturnType<typeof loadGame>>>()
 function play() {
   unlockMovement()
@@ -32,6 +34,9 @@ onMounted(async () => {
 </script>
 <template>
   <div id="world" aria-label="Трёхмерная прогулка по Лойме"></div>
+  <output v-if="session.monitor && session.stage === 'playing'" id="perf">{{
+    session.metrics
+  }}</output>
   <div class="vignette"></div>
   <header>
     <div class="brand">
@@ -42,6 +47,29 @@ onMounted(async () => {
       </div>
     </div>
     <div class="tools">
+      <button
+        id="torch"
+        type="button"
+        aria-label="Фонарик"
+        :aria-pressed="session.torch"
+        :title="session.torch ? 'Выключить фонарик (L)' : 'Включить фонарик (L)'"
+        @click="session.torch = !session.torch"
+      >
+        <svg
+          width="23"
+          height="23"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 17 10 10 11 6 18 13 14 14 7 21Z M9 11 13 15 M12 7 17 12" />
+          <path v-if="session.torch" d="M16 5 17 2 M19 7 22 4 M20 10 23 9" /></svg
+        ><span>Фонарик · L</span>
+      </button>
       <button id="places" aria-expanded="false">Места</button
       ><button id="info" title="О проекте">ⓘ <span>О проекте</span></button
       ><button id="full" title="Полноэкранный режим">⛶</button>
@@ -105,7 +133,35 @@ onMounted(async () => {
     <section class="about-box">
       <button id="close" class="close">×</button>
       <div class="eyebrow">О ПРОЕКТЕ</div>
-      <h2>Виртуальная Лойма</h2>
+      <h2>Лойма · Настройки</h2>
+      <div class="display-settings">
+        <label
+          >Время суток<select v-model="session.period">
+            <option value="auto">Смена дня и ночи</option>
+            <option value="day">День</option>
+            <option value="night">Ночь</option>
+          </select></label
+        >
+        <label
+          >Погода<select v-model="session.forecast">
+            <option value="auto">Переменная</option>
+            <option value="clear">Ясно</option>
+            <option value="storm">Метель</option>
+            <option value="fog">Туман</option>
+          </select></label
+        >
+        <label
+          >Графика<select v-model="session.quality">
+            <option value="auto">Авто</option>
+            <option value="low">Экономная</option>
+            <option value="normal">Средняя</option>
+            <option value="high">Высокая</option>
+            <option value="ultra">Ультра</option>
+          </select></label
+        >
+        <label>Статистика · F3<input type="checkbox" v-model="session.monitor" /></label
+        ><label>Фонарик · L<input v-model="session.torch" type="checkbox" /></label>
+      </div>
       <p>
         Участок 200 × 200 м вокруг 60.5494782, 48.8099753. Схема дороги и характер построек основаны
         на просмотренной спутниковой карте и Google Street View (июль 2021).
@@ -115,7 +171,7 @@ onMounted(async () => {
         магазина, мелкие объекты и рельеф. Фасад магазина-лавки воссоздан по панораме июля 2021
         года. Размеры и текст табличек приблизительны.
       </p>
-      <p>Это самостоятельная 3D-модель, не панорама. Интерьеры пока не доступны.</p>
+      <p>Справа от лесной будки ищи на снегу следы медведя.</p>
       <a
         href="https://www.google.com/maps/@60.5494782,48.8099753,265m/data=!3m1!1e3"
         target="_blank"

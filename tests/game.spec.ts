@@ -19,6 +19,18 @@ test('mobile tap during loading starts the walk', async ({ browser }) => {
   release()
   await expect(page.locator('#intro')).toBeHidden({ timeout: 30000 })
   await expect(page.locator('#stick')).toBeVisible()
+  await expect(
+    page.locator('label').filter({ hasText: 'Время суток' }).locator('select'),
+  ).toHaveValue('night')
+  await expect(page.locator('label').filter({ hasText: 'Погода' }).locator('select')).toHaveValue(
+    'clear',
+  )
+  const torch = page.locator('#torch')
+  await expect(torch).toHaveAttribute('aria-pressed', 'false')
+  await torch.tap()
+  await expect(torch).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('l')
+  await expect(torch).toHaveAttribute('aria-pressed', 'false')
   await page.close()
 })
 test('walk to the bus stop, mount, dismount and return', async ({ page }) => {
@@ -29,6 +41,10 @@ test('walk to the bus stop, mount, dismount and return', async ({ page }) => {
   await page.locator('#start').click()
   await page.evaluate(() => document.exitPointerLock())
   await page.waitForFunction(() => !document.pointerLockElement)
+  await page.keyboard.press('F3')
+  await expect(page.locator('#perf')).toContainText('FPS')
+  await page.keyboard.press('F3')
+  await expect(page.locator('#perf')).toBeHidden()
   await page.locator('#stopView').click()
   await expect(page.locator('#location')).toHaveText('Остановка')
   await page.keyboard.down('Shift')
@@ -43,4 +59,49 @@ test('walk to the bus stop, mount, dismount and return', async ({ page }) => {
   await page.keyboard.press('q')
   await expect(page.locator('#winter')).toBeHidden()
   expect(errors).toEqual([])
+})
+
+test('rotating a phone releases movement and keeps forest controls tappable', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    await page.goto('http://127.0.0.1:4173')
+    await page.tap('#start')
+    await expect(page.locator('#stick')).toBeVisible({ timeout: 30000 })
+    await page.tap('#places')
+    await page.tap('#stopView')
+    await page.keyboard.down('w')
+    await expect(page.locator('#mount')).toBeVisible({ timeout: 30000 })
+    await page.keyboard.up('w')
+    const input = await page.context().newCDPSession(page)
+    const stick = await page.locator('#stick').boundingBox()
+    await input.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: stick!.x + stick!.width / 2, y: stick!.y + 10 }],
+    })
+    await expect(page.locator('#stick i')).not.toHaveCSS('transform', 'none')
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(page.locator('#stick i')).toHaveCSS('transform', 'none')
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect
+      .poll(() =>
+        page
+          .locator('#world canvas')
+          .evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height),
+      )
+      .toBeCloseTo(844 / 390, 2)
+    await page.tap('#mount')
+    await expect(page.locator('#mount')).toContainText('Слезть')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.tap('#mount')
+    await expect(page.locator('#mount')).toContainText('Сесть')
+  } finally {
+    await page.close()
+  }
 })

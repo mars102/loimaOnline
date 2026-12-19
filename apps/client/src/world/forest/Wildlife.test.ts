@@ -1,3 +1,4 @@
+import { trail } from '@loima/shared'
 import { expect, it } from 'vitest'
 import { Box3, Scene, Vector3, InstancedMesh } from 'three'
 import { createWildlife } from './Wildlife'
@@ -51,4 +52,64 @@ it('snow clears and blood settles on the snow surface until reset', () => {
   expect(stains.count).toBe(12)
   impacts.reset()
   expect(stains.count).toBe(0)
+})
+
+it('spreads ground animals across both sides of the forest away from the track', () => {
+  const scene = new Scene()
+  createWildlife(scene, [], () => 0)
+  const animals = scene.children.filter((m) => ['Hare', 'Squirrel'].includes(m.name))
+  const offsets = animals.map((m) => m.position.x - trail(m.position.z))
+  expect(Math.min(...offsets.map(Math.abs))).toBeGreaterThan(4)
+  expect(Math.min(...offsets)).toBeLessThan(-25)
+  expect(Math.max(...offsets)).toBeGreaterThan(25)
+})
+
+it('flushes partridges from the snow and lands them elsewhere', () => {
+  const scene = new Scene()
+  let bursts = 0
+  const wildlife = createWildlife(
+    scene,
+    [],
+    () => 0,
+    () => bursts++,
+  )
+  const bird = scene.getObjectByName('Partridge')!
+  const holes = scene.getObjectByName('Лунки куропаток') as InstancedMesh
+  const initial = holes.count
+  expect(initial).toBeGreaterThan(0)
+  expect(bird.visible).toBe(false)
+  const start = bird.position.clone()
+  wildlife.update(start, 0.04)
+  wildlife.update(start, 1)
+  expect(bursts).toBeGreaterThan(0)
+  expect(bird.visible).toBe(true)
+  expect(bird.position.y).toBeGreaterThan(1)
+  for (let i = 0; i < 80; i++) wildlife.update(start, 0.05)
+  expect(bird.visible).toBe(false)
+  expect(holes.count).toBeGreaterThan(initial)
+  expect(bird.position.y).toBeLessThan(0)
+  expect(bird.position.distanceTo(start)).toBeGreaterThan(10)
+  wildlife.reset()
+  expect(bird.position.distanceTo(start)).toBeLessThan(0.01)
+  wildlife.shot(start)
+  wildlife.update(start.clone().addScalar(7), 0.5)
+  expect(bird.position.y).toBeGreaterThan(1)
+})
+it('flees from the player, pauses, and leaves pellets in the snow', () => {
+  const scene = new Scene()
+  const wildlife = createWildlife(scene, [], () => 0)
+  const hare = scene.getObjectByName('Hare')!
+  const start = hare.position.clone()
+  const p = start.clone()
+  p.x += 2
+  for (let i = 0; i < 15; i++) wildlife.update(p, 0.05)
+  expect(hare.position.x).toBeLessThan(start.x)
+  let stopped = false
+  for (let i = 0; i < 160; i++) {
+    const before = hare.position.clone()
+    wildlife.update(p, 0.05)
+    if (before.equals(hare.position)) stopped = true
+  }
+  expect(stopped).toBe(true)
+  expect((scene.getObjectByName('Animal droppings') as InstancedMesh).count).toBeGreaterThan(0)
 })

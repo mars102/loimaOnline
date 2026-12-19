@@ -1,3 +1,4 @@
+import { climate } from '../Weather'
 import { createLyokhaHead } from '../../entities/LyokhaHead'
 import { decorate } from './holidays'
 import * as T from 'three'
@@ -77,6 +78,12 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
   box(outside, wood, -0.65, 1.3, -2.25, 5.6, 2.6, 4.5)
   box(outside, brown, -0.65, 2.64, -2, 6.3, 0.16, 5.6)
   box(outside, white, -0.65, 2.84, -2, 6.34, 0.26, 5.65)
+  const pane = new T.MeshStandardMaterial({ color: 0x856852, emissive: 0xffae52 })
+  box(outside, brown, -1.92, 1.59, 0.05, 1.64, 1.15, 0.12)
+  box(outside, pane, -1.92, 1.59, 0.12, 1.49, 1.02, 0.04)
+  box(outside, brown, -1.92, 1.59, 0.16, 0.055, 1.04, 0.05)
+  box(outside, brown, -1.92, 1.59, 0.16, 1.5, 0.055, 0.05)
+  box(outside, white, -1.92, 1.02, 0.15, 1.76, 0.085, 0.34)
   const hinge = new T.Group()
   outside.add(hinge)
   hinge.position.set(-0.52, 0, 0.06)
@@ -342,5 +349,11 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
           ? 'Талка · ' + Math.min(5, Math.floor(t + 0.22)) + ' / 5'
           : 'Квест пройден · Выход за спиной'
   }
-  return { room, start, animate, openDoor, stop: () => voice.pause() }
+  function windowLight() {
+    const darkness = 1 - climate.day.value
+    pane.emissiveIntensity = 0.18 + darkness * 1.6
+    glow.intensity = 5 + darkness * 4
+    glow.position.x = -0.8 * darkness
+  }
+  return { room, start, animate, openDoor, windowLight, stop: () => voice.pause() }
 }

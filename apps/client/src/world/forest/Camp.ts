@@ -332,6 +332,9 @@ export function createCamp(
       engine.visible = damage >= 2
       notice(damage >= 2 ? 'Мотособака загорелась!' : 'Мотор повреждён · Ехать нельзя')
     },
+    swing() {
+      chop = 0.51
+    },
     get broken() {
       return damage > 0
     },

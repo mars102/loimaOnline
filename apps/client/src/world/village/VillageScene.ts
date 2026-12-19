@@ -1,3 +1,6 @@
+import { graphics, profiles } from '../../core/Graphics'
+import { outdoorLighting } from '../Weather'
+import { tracks as createTracks } from '../Tracks'
 import type { Footprint } from './types'
 import { SoftwareRenderer } from '../../core/SoftwareRenderer'
 import { landscape, foliage } from './landscape'
@@ -22,9 +25,7 @@ try {
   useSession().notice =
     'Включена совместимая графика. Для более детального изображения используйте браузер с WebGL.'
 }
-renderer.setSize(innerWidth, innerHeight)
 if (renderer instanceof T.WebGLRenderer) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, compact.matches ? 1.25 : 1.65))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -37,8 +38,26 @@ const scene = new T.Scene()
 scene.background = new T.Color('#c6d9eb')
 scene.fog = new T.FogExp2('#cedeea', 0.011)
 const camera = new T.PerspectiveCamera(70, innerWidth / innerHeight, 0.08, 570)
-const sun = new T.DirectionalLight('#fff0de', 1.77)
-sun.position.set(-71, 85, -69)
+export function resizeView() {
+  const width = Math.max(1, innerWidth),
+    height = Math.max(1, innerHeight)
+  camera.aspect = width / height
+  // Keep the horizon and weapon in frame on wide phones.
+  camera.fov = compact.matches ? T.MathUtils.clamp(78 - 6 * camera.aspect, 64, 76) : 70
+  camera.updateProjectionMatrix()
+  if (renderer instanceof T.WebGLRenderer) {
+    const profile = profiles[graphics.resolve(useSession().quality)]
+    const resolution = Math.min(
+      devicePixelRatio,
+      profile.ratio,
+      Math.sqrt(profile.pixels / (width * height)),
+    )
+    renderer.setDrawingBufferSize(width, height, resolution)
+  } else renderer.setSize(width, height)
+}
+resizeView()
+const sun = new T.DirectionalLight('#ffdfb9', 2.45)
+sun.position.set(-84, 42, -52)
 sun.castShadow = true
 sun.shadow.mapSize.setScalar(compact.matches ? 1024 : 2048)
 Object.assign(sun.shadow.camera, {
@@ -50,7 +69,18 @@ Object.assign(sun.shadow.camera, {
   far: 300,
 })
 sun.shadow.normalBias = 0.035
-scene.add(sun, new T.HemisphereLight('#d3e8fa', '#9aafc9', 1.68))
+const hemisphere = new T.HemisphereLight('#c8dcff', '#94aac7', 1.42)
+scene.add(sun, hemisphere)
+const lightVillage = outdoorLighting(scene, sun, hemisphere, false)
+const prints =
+  renderer instanceof T.WebGLRenderer
+    ? createTracks(scene, (x, z) => elevation(x, z) + 0.008)
+    : null
+export function villageWeather(camera: T.PerspectiveCamera) {
+  lightVillage(camera)
+  const p = camera.position
+  if (p.y < 1.78) prints?.move(0, p, 'boot')
+}
 let seed = 43344
 function rnd() {
   seed = (seed * 1664525 + 1013904223) >>> 0
@@ -793,6 +823,42 @@ function valid(x: number, z: number) {
   )
 }
 const stopCenter = hall.localToWorld(new T.Vector3(-10.1, 0, 17.45))
+// Ploughed snow along both verges. Leave gaps across paths and the stop approach.
+if (renderer instanceof T.WebGLRenderer) {
+  const banks = new T.InstancedMesh(
+    new T.SphereGeometry(1, 12, 8),
+    new T.MeshStandardMaterial({ color: 0xd9e6f5, roughness: 1 }),
+    480,
+  )
+  const mound = new T.Object3D()
+  let count = 0
+  const c = Math.cos(hall.rotation.y),
+    s = Math.sin(hall.rotation.y)
+  const points = lane.getSpacedPoints(240)
+  for (let i = 1; i < points.length - 1; i++) {
+    const tangent = points[i + 1]
+      .clone()
+      .sub(points[i - 1])
+      .normalize()
+    for (const side of [-1, 1]) {
+      const offset = side * (4.75 + 0.17 * Math.sin(i * 1.72))
+      const x = points[i].x - tangent.z * offset,
+        z = points[i].z + tangent.x * offset
+      const gap = Math.abs((x - stopCenter.x) * c - (z - stopCenter.z) * s)
+      if (gap < 2.1 || tracks.some((path) => path.some(([u, v]) => Math.hypot(u - x, v - z) < 5)))
+        continue
+      const height = 0.18 + 0.11 * Math.cos(i * 0.63 + side) + 0.085 * Math.sin(i * 2.7) ** 2
+      mound.position.set(x, -0.06, z)
+      mound.scale.set(0.73 + 0.15 * Math.sin(i), height, 1.8)
+      mound.rotation.y = Math.atan2(tangent.x, tangent.z)
+      mound.updateMatrix()
+      banks.setMatrixAt(count++, mound.matrix)
+    }
+  }
+  banks.count = count
+  banks.receiveShadow = banks.castShadow = true
+  scene.add(banks)
+}
 const X = (x: number) => (x + 100) * 1.3,
   Z = (z: number) => (z + 100) * 1.3
 const mc = ($('map') as HTMLCanvasElement).getContext('2d')!

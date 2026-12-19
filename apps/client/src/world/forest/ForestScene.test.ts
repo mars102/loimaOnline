@@ -380,3 +380,131 @@ it('renders the range and its shotgun together all the way from the cabin', () =
   expect(range.visible).toBe(false)
   expect(gun.visible).toBe(false)
 })
+
+it('falls into the den and fights the adult without a weapon', () => {
+  const { forest, camera, p } = forestFixture()
+  const den = forest.scene.getObjectByName('Берлога')!
+  p.copy(den.position).setY(1.69)
+  const step = (action = false) => forest.update(camera, 0, 0, 0, 0, 0.05, action)
+  expect(step().hint).toContain('провалился')
+  for (let i = 0; i < 12; i++) step()
+  expect(p.y).toBeLessThan(1.2)
+  for (let i = 0; i < 65; i++) step()
+  expect(forest.health).toBeLessThan(100)
+  expect(step().label).toContain('Удар')
+  for (let i = 0; i < 75; i++) step(i % 11 === 0)
+  expect(forest.battle).toBe(false)
+  expect(step().hint).toContain('повержен')
+  forest.reset(camera)
+  p.copy(den.position).setY(1.69)
+  for (let i = 0; i < 200; i++) step()
+  expect(forest.health).toBe(100)
+  expect(forest.battle).toBe(false)
+  expect(p.z).toBeCloseTo(-79.4)
+})
+
+it('restores purchases but requires the trade before unlocking the call', () => {
+  const data = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => data.get(k),
+    setItem: (k: string, v: string) => data.set(k, v),
+  })
+  const trip = new Hunt(true)
+  trip.buyCan()
+  trip.buy()
+  const restored = new Hunt(true)
+  expect(restored.inventory).toBe('bottle')
+  expect(restored.cannedFood).toBe(1)
+  restored.ask()
+  restored.trade()
+  expect(new Hunt(true).inventory).toBe('call')
+  restored.returnToVillage()
+  expect(new Hunt(true).inventory).toBe('empty')
+})
+
+it('allows the double barrel to end the den encounter without triggering the wolf waves', () => {
+  const { forest, camera, p } = forestFixture()
+  p.set(trail(-82) - 11, 1.69, -84)
+  forest.update(camera, 0, 0, 0, 0, 0.02, true)
+  expect(forest.shooting).toBe(true)
+  p.copy(forest.scene.getObjectByName('Берлога')!.position)
+  const tick = () => forest.update(camera, 0, -0.12, 0, 0, 0.05, false)
+  for (let i = 0; i < 64; i++) tick()
+  const adult = forest.scene.getObjectByName('Медведь')!
+  for (let shot = 0; shot < 2; shot++) {
+    camera.lookAt(adult.position)
+    forest.fire(camera)
+    for (let i = 0; i < 12; i++) tick()
+  }
+  expect(tick().hint).toContain('повержен')
+  expect(forest.battle).toBe(false)
+})
+
+it('flushes birds on the first stretch of trail with perched birds in sight', () => {
+  const { forest, camera, p } = forestFixture()
+  const birds = forest.scene.children.filter((o) => o.name === 'Partridge')
+  let airborne = false,
+    perched = false
+  for (let i = 0; i < 60; i++) {
+    const z = forestStartZ - i * 0.4
+    p.set(trail(z), 1.69, z)
+    forest.update(camera, 0, 0, 0, 0, 0.05, false)
+    if (birds.some((b) => b.visible && b.position.y > 1.5)) airborne = true
+    if (
+      forest.scene.children.some(
+        (b) =>
+          ['Crow', 'Grouse'].includes(b.name) &&
+          b.visible &&
+          Math.abs(b.position.x - trail(b.position.z)) < 5 &&
+          b.position.distanceTo(p) < 14,
+      )
+    )
+      perched = true
+  }
+  expect(airborne).toBe(true)
+  expect(perched).toBe(true)
+})
+
+it('flushes flocks on both sides of the cabin away from the trail', () => {
+  const { forest, camera, p } = forestFixture()
+  for (const x of [6, -7]) {
+    p.set(x, 1.69, x > 0 ? -78 : -75)
+    for (let i = 0; i < 12; i++) forest.update(camera, 0, 0, 0, 0, 0.05, false)
+    expect(
+      forest.scene.children.filter(
+        (b) =>
+          b.name === 'Partridge' && b.visible && b.position.y > 1 && b.position.distanceTo(p) < 6,
+      ).length,
+    ).toBeGreaterThanOrEqual(2)
+  }
+})
+
+it('throws powder behind a moving sled and clears it after stopping', () => {
+  const { forest, camera } = forestFixture()
+  const spray = forest.scene.getObjectByName('Снежный шлейф')!
+  expect(spray.visible).toBe(false)
+  forest.update(camera, 0, 0, 0, 0, 0.03, true)
+  for (let i = 0; i < 15; i++) forest.update(camera, 0, 0, 1, 0, 0.03, false)
+  expect(spray.visible).toBe(true)
+  for (let i = 0; i < 60; i++) forest.update(camera, 0, 0, 0, 0, 0.04, false)
+  expect(spray.visible).toBe(false)
+  expect(forest.scene.children.some((o) => o.name === 'Подлесок' && o.visible)).toBe(true)
+})
+
+it('lights the snow at night and hides the aurora during storms', async () => {
+  const { weather } = await import('../Weather')
+  const { forest, camera } = forestFixture()
+  const visible = (name: string) => forest.scene.getObjectByName(name)!.visible
+  function tick(time: string, forecast: string) {
+    weather(0, time, forecast, false)
+    forest.update(camera, 0, 0, 0, 0, 0.01, false)
+  }
+  tick('night', 'clear')
+  expect(visible('Северное сияние')).toBe(true)
+  expect(visible('Свет из окна')).toBe(true)
+  tick('night', 'storm')
+  expect(visible('Северное сияние')).toBe(false)
+  expect(visible('Свет из окна')).toBe(true)
+  tick('day', 'clear')
+  expect(visible('Свет из окна')).toBe(false)
+})

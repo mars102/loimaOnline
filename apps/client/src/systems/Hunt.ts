@@ -8,12 +8,47 @@ export class Hunt {
   private cans = 0
   private eaten = 0
   private asked = false
-  // The village and forest share one trip. Only achievements survive a new walk.
+  private persistent: boolean
+  constructor(persistent = false) {
+    this.persistent = persistent
+    if (!persistent) return
+    try {
+      const data = JSON.parse(localStorage.getItem('loima.trip.v2') || 'null')
+      if (
+        data &&
+        ['empty', 'bottle', 'call'].includes(data.item) &&
+        Number.isInteger(data.cans) &&
+        data.cans >= 0 &&
+        data.cans <= 2 &&
+        Number.isInteger(data.eaten) &&
+        data.eaten >= 0 &&
+        data.eaten <= data.cans
+      ) {
+        this.item = data.item
+        this.cans = data.cans
+        this.eaten = data.eaten
+      }
+    } catch {
+      /* Storage optional. */
+    }
+  }
+  private save() {
+    if (!this.persistent) return
+    try {
+      localStorage.setItem(
+        'loima.trip.v2',
+        JSON.stringify({ item: this.item, cans: this.cans, eaten: this.eaten }),
+      )
+    } catch {
+      /* Storage optional. */
+    }
+  }
   returnToVillage() {
     this.asked = false
     if (this.item !== 'call') return
     this.item = 'empty'
     this.cans = this.eaten = 0
+    this.save()
   }
   get inventory() {
     return this.item
@@ -27,12 +62,14 @@ export class Hunt {
   eat() {
     if (!this.cannedFood) return false
     this.eaten++
+    this.save()
     return true
   }
   buyCan() {
     // Reserve enough for the quest until the bottle is bought.
     if (this.balance < canPrice + (this.item === 'empty' ? bottlePrice : 0)) return false
     this.cans++
+    this.save()
     return true
   }
   get requested() {
@@ -41,6 +78,7 @@ export class Hunt {
   buy() {
     if (this.item !== 'empty' || this.balance < bottlePrice) return false
     this.item = 'bottle'
+    this.save()
     return true
   }
   ask() {
@@ -54,6 +92,7 @@ export class Hunt {
     if (!this.asked || this.item !== 'bottle') return false
     this.item = 'call'
     this.asked = false
+    this.save()
     return true
   }
 }

@@ -130,6 +130,9 @@ export function makeShop({
     },
     '#485557',
   )
+  glass.emissive.set(0xffa346)
+  glass.emissiveMap = glass.map
+  glass.emissiveIntensity = 1.65
   for (const x of [-4.25, -0.53, 3.2]) {
     add(1.84, 1.44, 0.12, x, 1.81, 4.04, ivory)
     add(1.61, 1.2, 0.04, x, 1.81, 4.11, glass)
@@ -189,41 +192,17 @@ export function makeShop({
   for (let i = 0; i < 4; i++)
     add(0.075, 0.96, 0.075, 8.65, 0.88 + (rise * (0.1 + i * 1.22)) / 4, 4.1 + i * 1.22, timber)
   add(0.085, 0.085, Math.hypot(4, rise), 8.65, 1.36 + rise / 2, 6, timber).rotation.x = slope
-  // A low strip of grass along the foundation.
-  const blades = [],
-    colors = []
-  for (let i = 0; i < 4600; i++) {
-    const x = rand() * 14 - 7,
-      z = 4.2 + rand() * 1.14,
-      h = 0.09 + rand() ** 3 * 0.44
-    blades.push(
-      x,
-      drop + yardHeight(z),
-      z,
-      x + 0.033,
-      drop + yardHeight(z),
-      z,
-      x + rand() * 0.22 - 0.11,
-      h + drop + yardHeight(z),
-      z + 0.06,
-    )
-    colors.push(
-      0.04,
-      0.07,
-      0.01,
-      0.06,
-      0.1,
-      0.02,
-      0.22 + rand() * 0.22,
-      0.33 + rand() * 0.25,
-      0.055,
-    )
+  // Snow gathered against the foundation, clear of the entrance.
+  const drifts = new T.InstancedMesh(new T.SphereGeometry(1, 12, 8), snow, 22)
+  const drift = new T.Object3D()
+  for (let i = 0; i < drifts.count; i++) {
+    drift.position.set(-6.48 + i * 0.61, 0, 4.24 + 0.07 * Math.sin(i * 3))
+    drift.scale.set(0.74, 0.26 + 0.12 * Math.sin(i * 0.72), 0.78 + 0.12 * Math.sin(i * 1.41))
+    drift.updateMatrix()
+    drifts.setMatrixAt(i, drift.matrix)
   }
-  const lawn = new T.BufferGeometry()
-  lawn.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
-  lawn.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  mesh(lawn, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), g).castShadow =
-    false
+  drifts.receiveShadow = true
+  g.add(drifts)
   const car = new T.Group()
   g.add(car)
   const low = yardHeight(6.94 - 0.78),

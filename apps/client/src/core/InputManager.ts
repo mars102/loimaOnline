@@ -12,6 +12,7 @@ export function setupControls(keys: Set<string>) {
   let pointer: number | null = null
 
   function release() {
+    if (pointer !== null && stick.hasPointerCapture(pointer)) stick.releasePointerCapture(pointer)
     pointer = null
     motion.forward = motion.right = 0
     knob.style.transform = ''
@@ -25,8 +26,14 @@ export function setupControls(keys: Set<string>) {
     const radius = rect.width * 0.3
     const scale = Math.max(radius, distance)
     knob.style.transform = `translate(${(x * radius) / scale}px,${(y * radius) / scale}px)`
-    motion.right = distance < 6 ? 0 : x / scale
-    motion.forward = distance < 6 ? 0 : -y / scale
+    // Ignore small sideways movements when pushing straight ahead.
+    const dead = radius * 0.13
+    const strength = Math.min(1, Math.max(0, (distance - dead) / (radius - dead)))
+    const horizontal = Math.abs(x) < Math.abs(y) * 0.13 ? 0 : x
+    const vertical = Math.abs(y) < Math.abs(x) * 0.13 ? 0 : y
+    const norm = Math.hypot(horizontal, vertical) || 1
+    motion.right = (horizontal / norm) * strength
+    motion.forward = (-vertical / norm) * strength
   }
   stick.onpointerdown = (e) => {
     if (pointer !== null) return
@@ -76,6 +83,7 @@ export function setupControls(keys: Set<string>) {
   compact.addEventListener('change', layout)
   window.addEventListener('blur', reset)
   window.addEventListener('resize', reset)
+  screen.orientation?.addEventListener('change', reset)
   document.addEventListener('visibilitychange', reset)
   layout()
   return motion

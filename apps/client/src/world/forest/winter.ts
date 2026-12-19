@@ -1,3 +1,6 @@
+import { birchBark, understory } from './Understory'
+import { climate } from '../Weather'
+import { snowflake } from '../snowflake'
 import { forestStartZ } from '@loima/shared'
 import { snowSurface } from './Impacts'
 import { clearing } from '../cabin/cabin'
@@ -93,7 +96,32 @@ function canopy(random: () => number, kind: number) {
   }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  return new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide })
+  const foliage = new T.MeshLambertMaterial({
+    map,
+    alphaTest: 0.42,
+    alphaToCoverage: true,
+    side: T.DoubleSide,
+  })
+  foliage.onBeforeCompile = (shader) => {
+    // Fade the crossed canopy cards as they intersect the first-person camera.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `float branchVisibility=smoothstep(.86,2.38,length(vViewPosition));
+    float pixelNoise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if(branchVisibility<pixelNoise) discard;
+    #include <alphatest_fragment>`,
+    )
+    shader.uniforms.wind = climate.wind
+    shader.uniforms.storm = climate.storm
+    shader.vertexShader =
+      'uniform float wind, storm;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+    transformed.x+=sin(wind*1.6+instanceMatrix[3].x)*uv.y*uv.y*(.09+.26*storm);`,
+      )
+  }
+  return foliage
 }
 
 export function winter(
@@ -141,6 +169,7 @@ export function winter(
     trees.push(spruce)
   }
   const dummy = new T.Object3D()
+  const tiles: { mesh: T.InstancedMesh; x: number; z: number }[] = []
   function batch(
     items: ForestTree[],
     geometry: T.BufferGeometry,
@@ -148,22 +177,39 @@ export function winter(
     count: number,
     height: number,
   ) {
-    const mesh = new T.InstancedMesh(geometry, material, items.length * count)
-    items.forEach(({ x, z, size }, i) => {
-      const angle = random() * Math.PI
-      dummy.position.set(x, height * size - 0.08, z)
-      dummy.scale.setScalar(size)
-      for (let j = 0; j < count; j++) {
-        dummy.rotation.y = angle + (j * Math.PI) / count
-        dummy.updateMatrix()
-        mesh.setMatrixAt(i * count + j, dummy.matrix)
-      }
-    })
-    scene.add(mesh)
+    const blocks = new Map<number, ForestTree[]>()
+    for (const tree of items) {
+      const key = Math.floor(tree.x / 36) * 1024 + Math.floor(tree.z / 36)
+      if (!blocks.has(key)) blocks.set(key, [])
+      blocks.get(key)!.push(tree)
+    }
+    for (const block of blocks.values()) {
+      const mesh = new T.InstancedMesh(geometry, material, block.length * count)
+      tiles.push({
+        mesh,
+        x: 36 * Math.floor(block[0].x / 36) + 18,
+        z: 36 * Math.floor(block[0].z / 36) + 18,
+      })
+      block.forEach(({ x, z, size }, i) => {
+        const angle = random() * Math.PI
+        dummy.position.set(x, height * size - 0.08, z)
+        dummy.scale.setScalar(size)
+        for (let j = 0; j < count; j++) {
+          dummy.rotation.y = angle + (j * Math.PI) / count
+          dummy.updateMatrix()
+          mesh.setMatrixAt(i * count + j, dummy.matrix)
+        }
+      })
+      scene.add(mesh)
+      mesh.visible = false
+    }
   }
+  const trunks = new T.CylinderGeometry(0.065, 0.21, 12, 7)
+  const birches = new Set(groups[1])
+  batch(groups[1], trunks, birchBark(), 1, 6)
   batch(
-    trees,
-    new T.CylinderGeometry(0.065, 0.21, 12, 7),
+    trees.filter((t) => !birches.has(t)),
+    trunks,
     new T.MeshLambertMaterial({ color: 0x413c39 }),
     1,
     6,
@@ -172,6 +218,30 @@ export function winter(
     batch(items, new T.PlaneGeometry(i === 2 ? 7 : 5, 12), canopy(random, i), 3, 6),
   )
 
+  // Bake tree shadows once into the snow. No per-frame shadow pass on phones.
+  const cover = new Float32Array(256 * (220 + forestStartZ))
+  for (const tree of trees) {
+    const len = Math.round(5 * tree.size)
+    for (let dz = -2; dz <= len + 1; dz++) {
+      const row = Math.floor(tree.z) + dz + 110
+      for (let dx = -3; dx <= len + 3; dx++) {
+        const d = Math.hypot(dx - dz, (dz - len * 0.38) * 0.49)
+        const weight = Math.max(0, 1 - d / (2.45 * tree.size))
+        const j = row * 256 + Math.floor(tree.x) + dx + 128
+        cover[j] = Math.max(cover[j], weight)
+      }
+    }
+  }
+  function shadeAt(x: number, z: number) {
+    const i = (Math.floor(z) + 110) * 256 + Math.floor(x) + 128
+    const u = x - Math.floor(x),
+      v = z - Math.floor(z)
+    return T.MathUtils.lerp(
+      T.MathUtils.lerp(cover[i] || 0, cover[i + 1] || 0, u),
+      T.MathUtils.lerp(cover[i + 256] || 0, cover[i + 257] || 0, u),
+      v,
+    )
+  }
   // Concentrate terrain vertices near the trail to resolve the narrow ruts.
   const ground = new T.PlaneGeometry(1, 1, 160, 900)
   ground.rotateX(-Math.PI / 2)
@@ -188,16 +258,86 @@ export function winter(
     const ripple = Math.sin(x * 3 + z) * Math.cos(z * 2.7) + Math.sin(z * 0.73 + x)
     const h =
       edge * (0.23 + 0.085 * ripple) -
-      rut * 0.054 +
+      rut * 0.077 +
       0.006 * ripple +
       random() * (0.005 + edge * 0.05)
+    ground.attributes.uv.setXY(i, d / 4, z / 4)
     positions.setXYZ(i, x, h, z)
-    const shade = 0.91 - 0.24 * edge + 0.055 * ripple + random() * 0.06 - 0.14 * rut
-    colors.push(shade * 0.77, shade * 0.86, shade)
+    const drift = Math.sin(z * 1.6 + x * 0.84 + 0.7 * ripple) * Math.sin(z * 0.73 + x * 0.4)
+    const ridge = Math.exp(-(((Math.abs(d) - 0.49) / 0.1) ** 2))
+    const shade =
+      0.91 -
+      0.18 * edge +
+      0.045 * ripple +
+      random() * 0.05 -
+      0.29 * rut +
+      0.08 * ridge +
+      0.049 * drift
+    const shadow = shadeAt(x, z)
+    colors.push(
+      shade * (0.86 - 0.48 * shadow),
+      shade * (0.94 - 0.42 * shadow),
+      shade * (1 - 0.28 * shadow),
+    )
   }
   ground.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   ground.computeVertexNormals()
-  scene.add(new T.Mesh(ground, new T.MeshLambertMaterial({ vertexColors: true })))
+  const grains = new Uint8Array(256 * 256 * 4)
+  for (let i = 0; i < 256 * 256; i++) {
+    const value = 205 + Math.floor(random() * 51)
+    grains.set([value, value, value, 255], i * 4)
+  }
+  const powder = new T.DataTexture(grains, 256, 256)
+  powder.wrapS = powder.wrapT = T.RepeatWrapping
+  powder.generateMipmaps = true
+  powder.minFilter = T.LinearMipmapLinearFilter
+  powder.magFilter = T.LinearFilter
+  powder.anisotropy = 4
+  powder.needsUpdate = true
+  scene.add(new T.Mesh(ground, new T.MeshLambertMaterial({ vertexColors: true, map: powder })))
+  // Follow the ruts with a soft contact shadow, without rendering a shadow map.
+  const surface = snowSurface(positions)
+  const showDetails = understory(scene, surface, trees)
+  const footprint = new T.PlaneGeometry(1.65, 3.8, 12, 22)
+  footprint.rotateX(-Math.PI / 2)
+  const vertices = footprint.attributes.position
+  const shade = new T.BufferAttribute(new Float32Array(vertices.count * 4), 4)
+  for (let i = 0; i < vertices.count; i++) {
+    const r = (vertices.getX(i) / 0.78) ** 2 + (vertices.getZ(i) / 1.88) ** 2
+    shade.setXYZW(i, 0.022, 0.038, 0.066, 0.58 * Math.max(0, 1 - r) ** 2)
+  }
+  footprint.setAttribute('color', shade)
+  const shadow = new T.Mesh(
+    footprint,
+    new T.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  )
+  bike.add(shadow)
+  let lastX = NaN,
+    lastZ = NaN,
+    lastAngle = NaN
+  function moveShadow() {
+    const { x, z } = bike.position,
+      angle = bike.rotation.y
+    if (x === lastX && z === lastZ && angle === lastAngle) return
+    lastX = x
+    lastZ = z
+    lastAngle = angle
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
+    for (let i = 0; i < vertices.count; i++) {
+      const u = vertices.getX(i),
+        v = vertices.getZ(i)
+      vertices.setY(i, surface(x + c * u + s * v, z - s * u + c * v) + 0.012)
+    }
+    vertices.needsUpdate = true
+  }
   const lamp = new T.SpotLight(0xfff9ed, 44, 16, 0.68, 0.85, 1.35)
   lamp.position.set(0, 1.07, -1)
   lamp.target.position.set(0, 0, -6)
@@ -211,7 +351,8 @@ export function winter(
     geometry,
     new T.PointsMaterial({
       color: 0xeff8ff,
-      size: 0.027,
+      map: snowflake(),
+      size: 0.045,
       opacity: 0.66,
       transparent: true,
       depthWrite: false,
@@ -220,12 +361,31 @@ export function winter(
   snow.frustumCulled = false
   scene.add(snow)
   function update(p: T.Vector3, dt: number) {
-    for (let i = 0; i < flakes.length; i++) {
+    // Plane rows run from negative to positive Z after rotation. Keep the full
+    // height grid for physics, submit only the rows inside the fog horizon.
+    const rows = ground.parameters.heightSegments,
+      indices = ground.parameters.widthSegments * 6
+    const center = rows * (0.5 + (p.z - forestStartZ / 2) / (220 + forestStartZ))
+    const reach = climate.reach,
+      span = (rows * reach) / (220 + forestStartZ)
+    const first = Math.max(0, Math.floor(center - span)),
+      end = Math.min(rows, Math.ceil(center + span))
+    ground.setDrawRange(first * indices, (end - first) * indices)
+    for (const tile of tiles) {
+      const dx = Math.max(0, Math.abs(tile.x - p.x) - 18),
+        dz = Math.max(0, Math.abs(tile.z - p.z) - 18)
+      tile.mesh.visible = dx * dx + dz * dz < reach * reach
+    }
+    showDetails(p)
+    moveShadow()
+    const count = Math.floor((climate.particles * climate.snow * flakes.length) / 3)
+    geometry.setDrawRange(0, count)
+    for (let i = 0; i < count * 3; i++) {
       const center = i % 3 === 0 ? p.x : i % 3 === 1 ? p.y : p.z
-      flakes[i] += dt * (i % 3 === 1 ? -1.35 : 0.23)
+      flakes[i] += dt * (i % 3 === 1 ? -1.35 : 0.23 + climate.storm.value * 2.7)
       flakes[i] -= 19 * Math.round((flakes[i] - center) / 19)
     }
     geometry.attributes.position.needsUpdate = true
   }
-  return { update, ground: snowSurface(positions) }
+  return { update, ground: surface }
 }

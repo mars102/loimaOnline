@@ -144,9 +144,13 @@ export function opposite({
   footprint(0, 0, 33, 14, 'Белое здание')
   gable(-3.2, 0, 26.6, 14, 4.23, 2.6, zinc, wood)
   gable(13.1, 0, 14.2, 7, 4.24, 2.9, zinc, mat('#494744', 'wood'), true)
+  const lit = panes.clone()
+  lit.emissive.set(0xffaf59)
+  lit.emissiveMap = panes.map
+  lit.emissiveIntensity = 2.8
   function windowAt(x: number, z: number, y: number, w: number, h: number) {
     add(w + 0.18, h + 0.2, 0.13, x, y, z, frame)
-    add(w, h, 0.09, x, y, z + 0.08, panes)
+    add(w, h, 0.09, x, y, z + 0.08, x === -12.5 || x === -7.5 || (x > 9 && x < 12) ? lit : panes)
     add(0.055, h, 0.06, x, y, z + 0.15, frame)
     add(w, 0.055, 0.06, x, y + h * 0.29, z + 0.15, frame)
     add(w + 0.26, 0.08, 0.28, x, y - h / 2 - 0.1, z + 0.04, concrete)

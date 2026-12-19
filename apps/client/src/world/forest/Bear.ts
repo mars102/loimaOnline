@@ -10,58 +10,7 @@ export function createBear(
 ) {
   const crossingZ = doorZ + 17,
     centerX = trail(crossingZ)
-  const body = new T.Group()
-  body.name = 'Медвежонок'
-  const scale = 0.53
-  const bellyHeight = 0.76 * scale
-  body.scale.setScalar(scale)
-  scene.add(body)
-  const sphere = new T.SphereGeometry(1, 14, 10)
-  const fur = new T.MeshStandardMaterial({ color: 0x67432a, roughness: 1 })
-  const dark = new T.MeshStandardMaterial({ color: 0x281b15 })
-  const nose = new T.MeshStandardMaterial({ color: 0x100e0c })
-  const muzzle = new T.MeshStandardMaterial({ color: 0xc29362 })
-  const stain = new T.MeshStandardMaterial({ color: 0x830b12 })
-  function part(mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
-    const m = new T.Mesh(sphere, mat)
-    m.position.set(x, y, z)
-    m.scale.set(w, h, d)
-    m.castShadow = true
-    body.add(m)
-    return m
-  }
-  part(fur, 0, 0, 0, 0.85, 0.54, 0.49)
-  part(fur, 0.42, 0.12, 0, 0.49, 0.45, 0.43)
-  const head = new T.Group()
-  head.position.set(0.82, 0.31, 0)
-  body.add(head)
-  head.add(
-    part(fur, 0, 0, 0, 0.48, 0.46, 0.45),
-    part(muzzle, 0.36, -0.09, 0, 0.24, 0.18, 0.235),
-    part(nose, 0.55, -0.03, 0, 0.09, 0.075, 0.13),
-  )
-  const legs: T.Group[] = []
-  for (const s of [-1, 1]) {
-    head.add(
-      part(fur, -0.08, 0.38, s * 0.31, 0.16, 0.18, 0.145),
-      part(dark, 0.005, 0.41, s * 0.33, 0.095, 0.105, 0.094),
-      part(nose, 0.355, 0.06, s * 0.284, 0.054, 0.054, 0.054),
-    )
-    for (const x of [-0.49, 0.47]) {
-      const leg = new T.Group()
-      leg.position.set(x, -0.1, s * 0.28)
-      body.add(leg)
-      legs.push(leg)
-      leg.add(part(fur, 0, -0.18, 0, 0.23, 0.37, 0.2), part(dark, 0.07, -0.53, 0, 0.24, 0.13, 0.18))
-    }
-  }
-  const marks = [
-    part(stain, 0.08, -0.49, 0.08, 0.42, 0.09, 0.28),
-    part(stain, -0.55, -0.33, 0.16, 0.28, 0.14, 0.24),
-    part(stain, 0, 0, 0.42, 0.55, 0.31, 0.11),
-    part(stain, 0.44, 0.21, 0.4, 0.31, 0.27, 0.11),
-    part(stain, -0.31, -0.27, 0.34, 0.28, 0.21, 0.11),
-  ]
+  const { body, head, legs, marks, scale, bellyHeight } = bearModel(scene, false)
   let crossing = false,
     elapsed = -1
   const start = new T.Vector3(),
@@ -197,4 +146,134 @@ export function createBear(
       return elapsed >= 0 && elapsed < 2.1
     },
   }
+}
+
+export function bearModel(scene: T.Scene, adult: boolean) {
+  const body = new T.Group()
+  body.name = adult ? 'Медведь' : 'Медвежонок'
+  const scale = adult ? 1.18 : 0.53
+  const bellyHeight = 0.76 * scale
+  body.scale.setScalar(scale)
+  scene.add(body)
+  const sphere = new T.SphereGeometry(1, 14, 10)
+  const fur = new T.MeshStandardMaterial({ color: adult ? 0x62422c : 0x67432a, roughness: 1 })
+  const dark = new T.MeshStandardMaterial({ color: 0x281b15 })
+  const nose = new T.MeshStandardMaterial({ color: 0x100e0c })
+  const muzzle = new T.MeshStandardMaterial({ color: 0xc29362 })
+  const stain = new T.MeshStandardMaterial({ color: 0x830b12 })
+  function part(mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const m = new T.Mesh(sphere, mat)
+    m.position.set(x, y, z)
+    m.scale.set(w, h, d)
+    m.castShadow = true
+    body.add(m)
+    return m
+  }
+  part(fur, 0, 0, 0, 0.85, 0.54, 0.49)
+  part(fur, 0.42, 0.12, 0, 0.49, 0.45, 0.43)
+  const head = new T.Group()
+  head.position.set(0.82, 0.31, 0)
+  if (adult) {
+    head.scale.set(0.95, 0.77, 0.76)
+    head.position.set(0.98, 0.13, 0)
+    part(fur, 0.32, 0.28, 0, 0.54, 0.42, 0.49)
+  }
+  body.add(head)
+  head.add(
+    part(fur, 0, 0, 0, 0.48, 0.46, 0.45),
+    part(muzzle, 0.36, -0.09, 0, 0.24, 0.18, adult ? 0.197 : 0.235),
+    part(nose, 0.55, -0.03, 0, 0.09, 0.075, adult ? 0.102 : 0.13),
+  )
+  if (adult) {
+    const jaw = part(dark, 0.38, -0.228, 0, 0.175, 0.064, 0.148)
+    head.add(jaw)
+    const ivory = new T.MeshStandardMaterial({ color: 0xeee1bc })
+    const glint = new T.MeshBasicMaterial({ color: 0xa18b69 })
+    for (const side of [-1, 1]) {
+      const tooth = new T.Mesh(new T.ConeGeometry(0.019, 0.057, 8), ivory)
+      tooth.rotation.z = Math.PI
+      tooth.position.set(0.527, -0.222, side * 0.084)
+      head.add(tooth, part(glint, 0.402, 0.072, 0.296 * side, 0.008, 0.009, 0.008))
+      const brow = part(fur, 0.323, 0.138, 0.26 * side, 0.089, 0.056, 0.132)
+      brow.rotation.x = side * 0.28
+      head.add(brow)
+    }
+  }
+  if (adult) {
+    // Short, tapered locks follow the back and cheeks. One draw call per moving part.
+    const tuft = new T.ConeGeometry(1, 1, 4)
+    const coat = new T.MeshLambertMaterial()
+    const stamp = new T.Object3D()
+    function locks(
+      parent: T.Group,
+      cx: number,
+      cy: number,
+      rx: number,
+      ry: number,
+      rz: number,
+      count: number,
+    ) {
+      const hair = new T.InstancedMesh(tuft, coat, count)
+      const tint = new T.Color()
+      for (let i = 0; i < count; i++) {
+        const angle = i * 2.39996,
+          u = ((i + 0.5) / count) * 2 - 1,
+          v = Math.sqrt(1 - u * u)
+        const y = v * Math.cos(angle),
+          z = v * Math.sin(angle)
+        stamp.position.set(cx + rx * u, cy + ry * y, rz * z)
+        stamp.quaternion.setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          new T.Vector3(u * 0.36 - 0.6, y * 0.45 - 0.42, z * 0.5).normalize(),
+        )
+        stamp.scale.set(0.023, 0.063 + 0.052 * (0.5 + 0.5 * Math.sin(i * 45)), 0.024)
+        stamp.updateMatrix()
+        hair.setMatrixAt(i, stamp.matrix)
+        hair.setColorAt(
+          i,
+          tint.set(0x684731).multiplyScalar(0.82 + 0.34 * y + 0.22 * Math.sin(i * 14)),
+        )
+      }
+      hair.raycast = () => {}
+      parent.add(hair)
+    }
+    locks(body, 0, 0, 0.852, 0.545, 0.494, 900)
+    locks(body, 0.32, 0.28, 0.545, 0.426, 0.495, 600)
+    locks(head, -0.03, 0, 0.45, 0.46, 0.452, 480)
+    for (const side of [-1, 1]) {
+      const cheek = part(fur, 0.155, -0.095, side * 0.305, 0.245, 0.27, 0.15)
+      head.add(cheek, part(dark, 0.625, -0.025, side * 0.055, 0.019, 0.02, 0.026))
+    }
+  }
+  const legs: T.Group[] = []
+  for (const s of [-1, 1]) {
+    head.add(
+      part(fur, -0.08, 0.38, s * 0.31, 0.16, 0.18, 0.145),
+      part(dark, 0.005, 0.41, s * 0.33, 0.095, 0.105, 0.094),
+      part(nose, 0.355, 0.06, s * 0.284, 0.054, 0.054, 0.054),
+    )
+    for (const x of [-0.49, 0.47]) {
+      const leg = new T.Group()
+      leg.position.set(x, -0.1, s * 0.28)
+      body.add(leg)
+      legs.push(leg)
+      if (adult) {
+        leg.add(part(fur, -0.04, -0.04, 0, 0.27, 0.355, 0.234))
+        for (let i = -1; i <= 1; i++) {
+          const claw = part(nose, 0.294, -0.578, i * 0.072, 0.078, 0.026, 0.023)
+          claw.rotation.z = -0.29
+          leg.add(claw)
+        }
+      }
+      leg.add(part(fur, 0, -0.18, 0, 0.23, 0.37, 0.2), part(dark, 0.07, -0.53, 0, 0.24, 0.13, 0.18))
+    }
+  }
+  const marks = [
+    part(stain, 0.08, -0.49, 0.08, 0.42, 0.09, 0.28),
+    part(stain, -0.55, -0.33, 0.16, 0.28, 0.14, 0.24),
+    part(stain, 0, 0, 0.42, 0.55, 0.31, 0.11),
+    part(stain, 0.44, 0.21, 0.4, 0.31, 0.27, 0.11),
+    part(stain, -0.31, -0.27, 0.34, 0.28, 0.21, 0.11),
+  ]
+  return { body, head, legs, marks, scale, bellyHeight }
 }
