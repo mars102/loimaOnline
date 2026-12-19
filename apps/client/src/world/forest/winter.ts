@@ -1,3 +1,4 @@
+import { shore, lakeDistance } from './Lake'
 import { birchBark, understory } from './Understory'
 import { climate } from '../Weather'
 import { snowflake } from '../snowflake'
@@ -139,11 +140,11 @@ export function winter(
     if (clearing(0, z)) continue
     for (const side of [-1, 1]) {
       const x = trail(z) + side * (2.45 + random() * 1.9)
-      if (clearing(x, z)) continue
+      if (shore(x, z) || clearing(x, z)) continue
       groups[2].push({ x, z, size: 0.14 + random() * 0.26 })
       if (random() < 0.55) {
         const tree = { x: x + side * 1.6, z, size: 1 + random() * 0.6 }
-        if (clearing(tree.x, z)) continue
+        if (shore(tree.x, z) || clearing(tree.x, z)) continue
         trees.push(tree)
         groups[random() < 0.5 ? 1 : 0].push(tree)
       }
@@ -262,7 +263,7 @@ export function winter(
       0.006 * ripple +
       random() * (0.005 + edge * 0.05)
     ground.attributes.uv.setXY(i, d / 4, z / 4)
-    positions.setXYZ(i, x, h, z)
+    positions.setXYZ(i, x, h * T.MathUtils.smoothstep(lakeDistance(x, z), 21, 24), z)
     const drift = Math.sin(z * 1.6 + x * 0.84 + 0.7 * ripple) * Math.sin(z * 0.73 + x * 0.4)
     const ridge = Math.exp(-(((Math.abs(d) - 0.49) / 0.1) ** 2))
     const shade =

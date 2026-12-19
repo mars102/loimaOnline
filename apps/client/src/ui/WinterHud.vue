@@ -8,7 +8,7 @@ watch(
   (open) => (open ? bag.value?.showModal() : bag.value?.close()),
 )
 defineEmits<{
-  bag: [action: 'close' | 'build' | 'eat' | 'gun' | 'axe']
+  bag: [action: 'take' | 'tea' | 'cook' | 'zoom' | 'close' | 'build' | 'eat' | 'gun' | 'axe']
   weapon: [action: 'drop' | 'pocket' | 'gun' | 'axe' | 'reload']
   fire: []
   aim: [value: boolean]
@@ -19,7 +19,13 @@ defineEmits<{
 }>()
 </script>
 <template>
+  <div class="frost" :style="{ opacity: Math.max(0, 1 - session.warmth / 42) }"></div>
+  <div v-if="session.zoom" class="optics"></div>
   <div id="winter">
+    <small class="vitals" :class="{ danger: session.warmth < 30 || session.satiety < 20 }"
+      >♥ {{ session.health }} · {{ session.wet ? 'Мокро' : 'Тепло' }} {{ session.warmth }}% ·
+      Сытость {{ session.satiety }}% · ⚡ {{ session.stamina }}</small
+    >
     <strong>{{ session.shooting ? 'Двустволка · ЛКМ или пробел' : 'Зимний лес' }}</strong>
     <span id="rideHint">{{ session.hint }}</span>
     <div v-if="session.canEquip && (session.hasGun || session.axe)" class="gear">
@@ -118,7 +124,21 @@ defineEmits<{
       <li>Дрова × {{ session.wood }}</li>
       <li v-for="i in 5 - session.supplies.length" :key="i"></li>
     </ul>
-    <button v-if="session.food" :disabled="session.health >= 100" @click="$emit('bag', 'eat')">
+    <p>
+      Озеро слева от тропы у знака. Бур и удочка на берегу. У костра можно приготовить улов. Добычу
+      принимает Вера.
+    </p>
+    <button v-if="session.canTea" @click="$emit('bag', 'take')">Взять термос с мотособаки</button>
+    <button v-if="session.tea" @click="$emit('bag', 'tea')">Выпить чай · {{ session.tea }}</button>
+    <button v-if="session.canCook" @click="$emit('bag', 'cook')">Приготовить и съесть</button>
+    <button v-if="session.canEquip || session.zoom" @click="$emit('bag', 'zoom')">
+      {{ session.zoom ? 'Убрать бинокль' : 'Бинокль ×3,5' }} · B
+    </button>
+    <button
+      v-if="session.food"
+      :disabled="session.health >= 100 && session.satiety >= 100"
+      @click="$emit('bag', 'eat')"
+    >
       Съесть консервы · +40
     </button>
     <p>
@@ -139,6 +159,45 @@ defineEmits<{
   </dialog>
 </template>
 <style scoped>
+.vitals {
+  color: #daf3ff;
+  font-size: 12px;
+  display: block;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .vitals {
+    position: fixed;
+    top: calc(var(--t) + 46px);
+    left: var(--l);
+    pointer-events: none;
+    background: #102431c9;
+    padding: 5px;
+    border-radius: 6px;
+    z-index: 3;
+    font-size: 10px;
+  }
+}
+.danger {
+  color: #ff9978;
+}
+.frost,
+.optics {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+}
+:global(body.forest .frost),
+:global(body.forest .optics) {
+  display: block;
+}
+.frost {
+  box-shadow: inset 0 0 12vmin 4vmin #cdf5ff;
+}
+.optics {
+  background: radial-gradient(ellipse at center, transparent 46%, #03090bdf 57%);
+}
+
 .backpack {
   width: min(96vw, 540px);
   max-height: 92dvh;

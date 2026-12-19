@@ -223,6 +223,11 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
   }
   const { face, animate: animateFace } = createLyokhaHead()
   face.position.set(0, 1.4, -0.54)
+  for (const s of [-1, 1]) {
+    box(room, 0x263628, s * 0.145, 1.08, -0.437, 0.113, 0.108, 0.024)
+    box(room, 0x576749, s * 0.145, 1.128, -0.418, 0.125, 0.035, 0.02)
+    oval(room, 0xb59c66, s * 0.145, 1.122, -0.407, 0.012, 0.012, 0.005)
+  }
   room.add(face)
   box(room, 0x1e2724, 0, 1.02, -0.407, 0.025, 0.42, 0.015)
   box(room, 0x9c9885, 0, 1.02, -0.397, 0.006, 0.41, 0.008)
@@ -313,6 +318,7 @@ export function createCabin(forest: T.Scene, x: number, voiceUrl: string) {
     time += dt
     twinkle(time)
     fire.intensity = 1.5 + 0.18 * Math.sin(time * 11) + 0.09 * Math.sin(time * 19)
+    face.position.y = 1.4 + 0.006 * Math.sin(time * 2.35)
     face.rotation.y = 0.095 * Math.sin(time * 1.6)
     face.rotation.x = 0.06 + 0.09 * Math.sin(time * 1.8)
     animateFace(time, time > 1.3 && time < 3.6)

@@ -508,3 +508,68 @@ it('lights the snow at night and hides the aurora during storms', async () => {
   tick('day', 'clear')
   expect(visible('Свет из окна')).toBe(false)
 })
+
+it('drills and catches a fish, then sells it once in the village', () => {
+  const { forest, camera, p, hunt } = forestFixture()
+  p.set(-24, 1.69, -52)
+  const step = (action = false) => forest.update(camera, 1.57, -0.5, 0, 0, 0.05, action)
+  expect(step().label).toContain('Бурить')
+  step(true)
+  for (let n = 0; n < 35; n++) step()
+  expect(step().label).toContain('Закинуть')
+  step(true)
+  for (let n = 0; n < 110; n++) if (step().label?.includes('Подсечь')) break
+  step(true)
+  expect(hunt.fish).toBe(1)
+  forest.stop()
+  const cash = hunt.balance
+  expect(hunt.sell()).toBe(true)
+  expect(hunt.sell()).toBe(false)
+  expect(hunt.balance).toBe(cash + 90)
+})
+
+it('breaks weak ice, gets wet and recovers with tea and shelter', () => {
+  const { forest, camera, p } = forestFixture()
+  forest.takeTea(p)
+  expect(forest.life.tea).toBe(3)
+  p.set(-36, 1.69, -55)
+  const tick = () => forest.update(camera, 0, 0, 0, 0, 0.05, false)
+  for (let n = 0; n < 25; n++) tick()
+  expect(p.y).toBeLessThan(0.5)
+  for (let n = 0; n < 40; n++) tick()
+  expect(forest.life.wet).toBe(true)
+  expect(p.x).toBeCloseTo(-22)
+  forest.life.drink()
+  expect(forest.life.tea).toBe(2)
+  expect(forest.life.warmth).toBeGreaterThan(50)
+  p.set(trail(-82), 1.69, -81)
+  forest.update(camera, 0, 0, 0, 0, 0.05, true)
+  for (let n = 0; n < 10; n++) tick()
+  expect(forest.life.wet).toBe(false)
+})
+
+it('harvests a fallen animal only once and cooks the meat', () => {
+  const { forest, camera, p, hunt } = forestFixture()
+  const fox = forest.scene.getObjectByName('Лиса')!
+  p.copy(fox.position).setY(1.69)
+  fox.userData.dead = true
+  const step = (action = false) => forest.update(camera, 0, 0, 0, 0, 0.05, action)
+  expect(step().label).toContain('Разделать')
+  step(true)
+  step(true)
+  expect([hunt.meat, hunt.pelts]).toEqual([1, 1])
+  expect(hunt.cook()).toBe(true)
+  expect(hunt.cook()).toBe(false)
+})
+
+it('hits the skinned moose through the shotgun ray', () => {
+  const { forest, camera, p } = forestFixture()
+  p.set(trail(-82) - 11, 1.69, -84)
+  forest.update(camera, 0, 0, 0, 0, 0.02, true)
+  const bull = forest.scene.getObjectByName('Лось')!
+  p.copy(bull.position).add(new Vector3(0, 1.69, 2.4))
+  forest.update(camera, 0, 0, 0, 0, 0, false)
+  camera.lookAt(bull.position.clone().add(new Vector3(0, 1.22, 0)))
+  forest.fire(camera)
+  expect(bull.userData.dead).toBe(true)
+})

@@ -265,6 +265,20 @@ export function doubleBarrel(scene: T.Scene, click: (cue: ShotgunCue, pan: numbe
   limb(support, silver, [-0.137, -0.091, -0.152], [-0.131, -0.087, -0.163], 0.071, 0.069)
   box(hands, shellMaterial, 0.045, -0.061, 0.165, 0.08, 0.105, 0.119, 0.036).rotation.z = -0.43
   limb(hands, sleeveMat, [0.072, -0.07, 0.19], [0.179, -0.167, 0.354], 0.062, 0.085)
+  for (let i = 0; i < 4; i++) {
+    box(
+      hands,
+      shellMaterial,
+      0.005,
+      -0.033 - i * 0.017,
+      0.144 + i * 0.005,
+      0.027,
+      0.02,
+      0.067,
+      0.009,
+    ).rotation.z = -0.42
+    box(hands, skin, -0.001, -0.034 - i * 0.017, 0.113 + i * 0.005, 0.023, 0.019, 0.022, 0.008)
+  }
   const cartridges = [-1, 1].map((side) => {
     const shell = new T.Group()
     hinge.add(shell)

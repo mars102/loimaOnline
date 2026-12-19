@@ -1,3 +1,4 @@
+import { lakeDistance } from './Lake'
 import { snowHoles } from './SnowHoles'
 import { forestStartZ } from '@loima/shared'
 import * as T from 'three'
@@ -200,7 +201,13 @@ export function createWildlife(
     const x = trail(z)
     const depth = 7 + ((i * 17) % 37)
     const home = new T.Vector3(x + side * depth, 0, z)
-    for (let n = 0; n < 12 && trees.some((t) => Math.hypot(home.x - t.x, home.z - t.z) < 1.45); n++)
+    for (
+      let n = 0;
+      n < 70 &&
+      (lakeDistance(home.x, home.z) < 19 ||
+        trees.some((t) => (home.x - t.x) ** 2 + (home.z - t.z) ** 2 < 2.95 ** 2));
+      n++
+    )
       home.x += side * 0.75
     list.push(animal(i % 2 ? 'Squirrel' : 'Hare', home, i * 1.73))
     const near = i % 3 !== 1 || i === 10
@@ -354,6 +361,7 @@ export function createWildlife(
         (Math.abs(x - trail(z)) < 4 || (x - trail(z)) * (pos.x - trail(pos.z)) < 0)
       )
         continue
+      if (lakeDistance(x, z) < 18) continue
       if (!threat && Math.hypot(x - a.home.x, z - a.home.z) > 13) continue
       if (
         trees.some((tree) => {

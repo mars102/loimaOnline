@@ -157,6 +157,9 @@ export function createShopInterior() {
     oval(cream, x, 1.64, -1.872, 0.026, 0.014, 0.011)
     oval(0x362622, x, 1.64, -1.862, 0.01, 0.012, 0.006)
     oval(hair, x, 1.674, -1.873, 0.032, 0.006, 0.007)
+    oval(0xfffaf0, x - 0.003, 1.644, -1.855, 0.0035, 0.0035, 0.003)
+    oval(0xe4b755, side * 0.14, 1.578, -1.988, 0.009, 0.017, 0.009)
+    oval(0x9f4f43, side * 0.056, 1.616, -1.87, 0.002, 0.002, 0.002)
     oval(skin, side * 0.134, 1.61, -2, 0.022, 0.038, 0.023)
     oval(cream, side * 0.238, 1.265, -2, 0.08, 0.157, 0.089)
     oval(skin, side * 0.245, 1.136, -1.955, 0.053, 0.085, 0.064)
@@ -165,6 +168,8 @@ export function createShopInterior() {
   }
   oval(skin, 0, 1.601, -1.86, 0.02, 0.026, 0.022)
   part(new T.TorusGeometry(0.04, 0.006, 6, 16, 1.62).rotateZ(-2.38), 0xa22d31, 0, 1.6, -1.874)
+  box(0xe7d9be, 0, 1.19, -1.81, 0.193, 0.018, 0.012)
+  for (let i = 0; i < 3; i++) oval(0xd0b36e, 0, 1.25 + i * 0.045, -1.815, 0.01, 0.01, 0.006)
   label('ВЕРА', 0.096, 1.286, -1.84, 0.113, 0.048, '#fff4cc', '#27352a')
   for (const [color, geometries] of parts) {
     const geometry = mergeGeometries(geometries)

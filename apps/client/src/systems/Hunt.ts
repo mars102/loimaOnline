@@ -4,6 +4,35 @@ export const canPrice = 75
 type Item = 'empty' | 'bottle' | 'call'
 
 export class Hunt {
+  meat = 0
+  pelts = 0
+  fish = 0
+  private earnings = 0
+  get payout() {
+    return this.meat * 60 + this.pelts * 180 + this.fish * 90
+  }
+  sell() {
+    if (!this.payout) return false
+    this.earnings += this.payout
+    this.meat = this.pelts = this.fish = 0
+    this.save()
+    return true
+  }
+  collect(kind: 'fish' | 'meat' | 'pelt') {
+    if (kind === 'fish') this.fish++
+    else {
+      this.meat++
+      if (kind === 'pelt') this.pelts++
+    }
+    this.save()
+  }
+  cook() {
+    if (this.fish) this.fish--
+    else if (this.meat) this.meat--
+    else return false
+    this.save()
+    return true
+  }
   private item: Item = 'empty'
   private cans = 0
   private eaten = 0
@@ -19,11 +48,13 @@ export class Hunt {
         ['empty', 'bottle', 'call'].includes(data.item) &&
         Number.isInteger(data.cans) &&
         data.cans >= 0 &&
-        data.cans <= 2 &&
+        data.cans <= 99 &&
         Number.isInteger(data.eaten) &&
         data.eaten >= 0 &&
         data.eaten <= data.cans
       ) {
+        for (const key of ['fish', 'meat', 'pelts', 'earnings'] as const)
+          if (Number.isSafeInteger(data[key]) && data[key] >= 0) this[key] = data[key]
         this.item = data.item
         this.cans = data.cans
         this.eaten = data.eaten
@@ -37,7 +68,15 @@ export class Hunt {
     try {
       localStorage.setItem(
         'loima.trip.v2',
-        JSON.stringify({ item: this.item, cans: this.cans, eaten: this.eaten }),
+        JSON.stringify({
+          fish: this.fish,
+          meat: this.meat,
+          pelts: this.pelts,
+          earnings: this.earnings,
+          item: this.item,
+          cans: this.cans,
+          eaten: this.eaten,
+        }),
       )
     } catch {
       /* Storage optional. */
@@ -54,7 +93,7 @@ export class Hunt {
     return this.item
   }
   get balance() {
-    return 500 - this.cans * canPrice - (this.item === 'empty' ? 0 : bottlePrice)
+    return 500 + this.earnings - this.cans * canPrice - (this.item === 'empty' ? 0 : bottlePrice)
   }
   get cannedFood() {
     return this.cans - this.eaten
@@ -67,7 +106,8 @@ export class Hunt {
   }
   buyCan() {
     // Reserve enough for the quest until the bottle is bought.
-    if (this.balance < canPrice + (this.item === 'empty' ? bottlePrice : 0)) return false
+    if (this.cans >= 99 || this.balance < canPrice + (this.item === 'empty' ? bottlePrice : 0))
+      return false
     this.cans++
     this.save()
     return true

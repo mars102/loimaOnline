@@ -1,3 +1,8 @@
+import { encounters, atHut } from './Encounters'
+import { herd } from './Herd'
+import { Survival } from '../../systems/Survival'
+import { climate } from '../Weather'
+import { lake, shore, lakeDistance } from './Lake'
 import { windowPool } from '../cabin/WindowLight'
 import { snowSpray } from './SnowSpray'
 import { flutter } from '../../systems/ForestAudio'
@@ -47,7 +52,12 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       trees.push({ x, z, size: 0.5 + random() * 0.78 })
   }
   for (let i = trees.length - 1; i >= 0; i--)
-    if (denDistance(trees[i].x, trees[i].z) < 8) trees.splice(i, 1)
+    if (
+      atHut(trees[i].x, trees[i].z, 1.5) ||
+      shore(trees[i].x, trees[i].z) ||
+      denDistance(trees[i].x, trees[i].z) < 8
+    )
+      trees.splice(i, 1)
   let ground: Ground = () => 0
   let snowfall: ((p: T.Vector3, dt: number) => void) | undefined
   if (!software) {
@@ -132,7 +142,12 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     let nearest = distance,
       object: T.Object3D | undefined
     let trunk: ForestTree | undefined
-    const moving = [bike, ...pack.targets, ...wildlife.targets]
+    const moving: T.Object3D[] = [
+      bike,
+      ...gameAnimals.targets,
+      ...pack.targets,
+      ...wildlife.targets,
+    ]
     if (den.target) moving.push(den.target)
     for (const obj of moving) obj.updateMatrixWorld(true)
     const hit = caster
@@ -178,13 +193,15 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       }
       check(point)
     }
+    gameAnimals.shot(ray.origin)
     wildlife.shot(ray.origin, trunk)
     if (trunk) impacts.snow(trunk, ray.at(nearest, point).y)
     if (nearest >= distance) return false
     if (object) {
       ray.at(nearest, point)
       if (den.hit(object, point, ray.direction)) return true
-      if (wildlife.hit(object, ray.direction)) impacts.blood(point, ray.direction)
+      if (gameAnimals.hit(object) || wildlife.hit(object, ray.direction))
+        impacts.blood(point, ray.direction)
       else if (!pack.hit(object, point, ray.direction)) camp.hitBike(point)
     } else if (nearest < 110) camp.mark(ray.at(nearest - 0.03, point))
     return true
@@ -214,8 +231,53 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
     if (!den.active && !riding && hunt.inventory === 'call' && callStag()) playCall()
   }
+  const events = encounters(scene, ground)
+  const flask = bike.children.filter((o) => o.name === 'Термос' || o.name === 'Крышка термоса')
+  const pond = lake(scene)
+  const cup = new T.Group(),
+    grip = new T.Group()
+  scene.add(cup)
+  cup.add(grip)
+  const steel = new T.MeshStandardMaterial({ color: 0xb4bdc4, metalness: 0.4, roughness: 0.36 })
+  const glove = new T.MeshStandardMaterial({ color: 0x24252a })
+  const mug = new T.Mesh(new T.CylinderGeometry(0.047, 0.042, 0.105, 18), steel)
+  const tea = new T.Mesh(
+    new T.CylinderGeometry(0.044, 0.044, 0.004, 18),
+    new T.MeshBasicMaterial({ color: 0x7d3510 }),
+  )
+  tea.position.y = 0.052
+  grip.add(mug, tea)
+  const knit = new T.SphereGeometry(1, 10, 8)
+  for (let i = 0; i < 4; i++) {
+    const finger = new T.Mesh(knit, glove)
+    finger.scale.set(0.038, 0.011, 0.014)
+    finger.position.set(0.03, -0.034 + i * 0.019, 0.035)
+    grip.add(finger)
+  }
+  const palm = new T.Mesh(knit, glove)
+  palm.position.set(0.073, -0.02, 0.002)
+  palm.scale.set(0.038, 0.056, 0.052)
+  grip.add(palm)
+  const sleeve = new T.Mesh(
+    new T.CylinderGeometry(0.055, 0.078, 0.26, 12),
+    new T.MeshStandardMaterial({ color: 0x454939 }),
+  )
+  sleeve.position.set(0.134, -0.103, 0.064)
+  sleeve.rotation.set(-0.6, 0, 0.62)
+  grip.add(sleeve)
+  let sip = 0
+  cup.visible = false
+  let plunge = 0,
+    exhausted = false
+  const waterEntry = new T.Vector3()
+  let life = new Survival(),
+    teaTaken = false,
+    elapsed = 0
+  const dressed = new Set<T.Object3D>()
+  const gameAnimals = herd(scene, ground, free)
   const parked = new T.Vector3()
   function stop() {
+    events.reset()
     hunt.returnToVillage()
     reply = ''
     sky.intensity = software ? 1.65 : 0.94
@@ -235,6 +297,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     inside = false
   }
   function free(x: number, z: number, r: number) {
+    if (atHut(x, z, r)) return false
     if (r > 1 && denDistance(x, z) < 4) return false
     if (range.blocked(x, z, r) || (r > 1 && range.close(new T.Vector3(x, 0, z)) && x < doorX - 7))
       return false
@@ -250,6 +313,18 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     return Math.abs(x) < 94 && z > -94 && z < 94 + forestStartZ && !trunkAt(x, z, r)
   }
   function reset(camera: T.PerspectiveCamera) {
+    events.reset()
+    sip = 0
+    cup.visible = false
+    plunge = 0
+    exhausted = false
+    gameAnimals.reset()
+    pond.reset()
+    life = new Survival()
+    teaTaken = false
+    flask.forEach((o) => (o.visible = true))
+    elapsed = 0
+    dressed.clear()
     sky.intensity = software ? 1.65 : 0.94
     spray?.reset()
     prints?.reset()
@@ -291,13 +366,106 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     r: number,
     dt: number,
     action: boolean,
+    sprint = false,
   ) {
     const p = camera.position,
       b = bike.position
+    elapsed += dt
+    sip = Math.max(0, sip - dt)
+    cup.visible = sip > 0 && !inside && !plunge && !riding && !den.active && !pack.active
+    if (cup.visible) {
+      cup.position.copy(camera.position)
+      cup.quaternion.copy(camera.quaternion)
+      const t = Math.sin((sip * Math.PI) / 1.65)
+      grip.position.set(0.19 - 0.143 * t, -0.42 + 0.335 * t, -0.36 + 0.19 * t)
+      grip.rotation.x = 0.58 * t
+    }
+    if (plunge > 0) {
+      plunge = Math.max(0, plunge - dt)
+      const t = 1 - plunge / 1.9
+      p.lerpVectors(waterEntry, new T.Vector3(-22, 1.69, -52), T.MathUtils.smoothstep(t, 0.48, 1))
+      p.y =
+        1.69 - 1.54 * (T.MathUtils.smoothstep(t, 0, 0.24) - T.MathUtils.smoothstep(t, 0.5, 0.92))
+      camera.rotation.set(-0.42, yaw, 0.26 * Math.sin(t * 6.28), 'YXZ')
+      snowfall?.(p, dt)
+      return {
+        yaw,
+        pitch: -0.42,
+        near: false,
+        riding: false,
+        label: null,
+        hint: 'Лёд проломился! Выбираешься к берегу…',
+      }
+    }
+    if (life.stamina < 2) exhausted = true
+    if (life.stamina > 28) exhausted = false
+    const run = sprint && !exhausted && !inside && !riding && !!(f || r) && life.stamina > 2
+    const warm = inside || camp.warm(p)
+    if (!inside) {
+      const notice = events.step(
+        p,
+        dt,
+        riding,
+        !den.active &&
+          !pack.active &&
+          !bear.blocking() &&
+          !camp.broken &&
+          lakeDistance(p.x, p.z) > 19,
+        warm,
+      )
+      if (notice) life.tell(notice)
+      if (riding && events.stalled) {
+        speed = 0
+        if (action) {
+          events.restart()
+          life.tell('Мотор запущен')
+        } else
+          return {
+            yaw,
+            pitch,
+            riding: true,
+            near: true,
+            label: 'E · Завести',
+            hint: 'Заглох двигатель',
+          }
+        action = false
+      }
+    }
+    if (
+      life.step(dt, warm, run, climate.storm.value) &&
+      !pack.active &&
+      !den.active &&
+      !bear.blocking() &&
+      pack.bearStrike()
+    ) {
+      riding = false
+      speed = 0
+      p.set(doorX, 1.69, doorZ + 3)
+      life = new Survival()
+      life.tell('Лёха отогрел тебя у будки')
+    }
+    const ice: Partial<ReturnType<typeof pond.step>> =
+      inside || den.active || pack.active ? {} : pond.step(p, dt, action, riding)
+    if (ice.fall) {
+      if (riding) b.set(-20, 0, -52)
+      waterEntry.copy(p)
+      plunge = 1.9
+      riding = false
+      speed = 0
+      life.soak()
+      action = false
+    }
+    if (ice.label || ice.fish || ice.miss || ice.busy) action = false
+    if (ice.fish) {
+      hunt.collect('fish')
+      life.tell('Окунь в рюкзаке!')
+    }
+    if (ice.miss) life.tell('Сорвалась! Попробуй ещё')
     if (!inside) {
       impacts.update(dt)
       spray?.update(dt, riding ? speed : 0)
       wildlife.update(p, dt)
+      gameAnimals.update(p, dt, riding, (obj) => prints?.move(obj.id, obj.position, 'paw'))
       camp.update(dt)
       const wasRescuing = pack.rescuing || pack.speaking
       pack.update(p, dt)
@@ -356,7 +524,26 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       action = false
     }
     const bikeNear = !bear.blocking() && Math.hypot(p.x - b.x, p.z - b.z) < 3.3
+    const carcass =
+      !inside && !riding && !den.active && !pack.active && !bikeNear && distance > 2.2
+        ? scene.children.find(
+            (o) =>
+              o.visible &&
+              (o.userData.dead ||
+                (o.name === 'Forest stag' && range.summoned && !range.stag) ||
+                (o.name === 'Медведь' && !den.enemyHp)) &&
+              !dressed.has(o) &&
+              o.position.distanceToSquared(p) < 8,
+          )
+        : undefined
+    if (action && carcass) {
+      dressed.add(carcass)
+      hunt.collect(['Crow', 'Grouse', 'Partridge'].includes(carcass.name) ? 'meat' : 'pelt')
+      life.tell('Добыча в рюкзаке · Продай в лавке')
+      action = false
+    }
     const canGather =
+      !plunge &&
       !inside &&
       !riding &&
       !pack.active &&
@@ -431,7 +618,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       else speed = 0
       p.set(b.x - 0.09 * Math.sin(yaw), 1.52, b.z - 0.09 * Math.cos(yaw))
     } else {
-      const step = (dt * 3) / Math.max(1, Math.hypot(f, r))
+      const step = (dt * (run ? 5.4 : 3)) / Math.max(1, Math.hypot(f, r))
       const x = p.x + (Math.cos(yaw) * r - Math.sin(yaw) * f) * step
       const z = p.z - (Math.cos(yaw) * f + Math.sin(yaw) * r) * step
       const enemy = den.target?.position
@@ -446,8 +633,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       const direction = new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(
         Math.sign(speed),
       )
-      for (const animal of wildlife.targets) {
-        if (touchesBike(bike, animal, 0.19) && wildlife.hit(animal, direction)) {
+      for (const animal of [...gameAnimals.targets, ...wildlife.targets]) {
+        if (
+          touchesBike(bike, animal, 0.19) &&
+          (gameAnimals.hit(animal) || wildlife.hit(animal, direction))
+        ) {
           stains.hit(animal)
           impacts.blood(animal.position, direction, true)
         }
@@ -471,7 +661,10 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     const vibration = riding ? speed * 0.00065 * Math.sin(performance.now() * 0.012) : 0
     const kick = branches.update(p, yaw, riding ? speed : 0, dt)
     camera.rotation.set(
-      pitch + vibration - Math.abs(kick) * 0.6,
+      pitch +
+        Math.max(0, 30 - life.warmth) * 0.00065 * Math.sin(elapsed * 18) +
+        vibration -
+        Math.abs(kick) * 0.6,
       yaw,
       vibration * 0.45 + kick,
       'YXZ',
@@ -504,6 +697,17 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         label: 'E · Оттащить',
         hint: 'Оттащи медвежонка на обочину',
       }
+    if (ice.label || (carcass && !dressed.has(carcass)))
+      return {
+        yaw,
+        pitch,
+        riding: false,
+        near: true,
+        label: ice.label || 'E · Разделать',
+        hint: ice.label?.includes('Подсечь')
+          ? ice.hint
+          : life.message || ice.hint || 'Мясо и шкура',
+      }
     const pickup = !riding && range.canTake(p)
     const carrying = range.mode === 'pocket' || range.mode === 'hands'
     const atRange = !riding && range.close(p) && p.x < doorX - 5
@@ -529,6 +733,10 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           ? 'E · Войти'
           : gather || null,
       hint:
+        life.message ||
+        ice.hint ||
+        (life.wet ? 'Мокрая одежда · К огню!' : '') ||
+        (Math.abs(p.z + 52) < 6 && p.x > -21 ? '← Озеро · 25 м на запад' : '') ||
         den.hint(p) ||
         pack.hint(p, yaw) ||
         (bear.blocking() && !inside && Math.hypot(p.x - b.x, p.z - b.z) < 9
@@ -556,11 +764,54 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
   }
   return {
+    get plunging() {
+      return plunge > 0
+    },
+    get life() {
+      return life
+    },
+    canTea(p: T.Vector3) {
+      return !inside && !teaTaken && p.distanceTo(bike.position) < 4
+    },
+    drink() {
+      if (!life.tea || sip) return
+      life.drink()
+      if (!inside && !riding && !den.active && !pack.active) {
+        sip = 1.65
+        holdingAxe = false
+        range.pocket()
+      }
+    },
+    takeTea(p: T.Vector3) {
+      if (this.canTea(p)) {
+        teaTaken = true
+        flask.forEach((o) => (o.visible = false))
+        life.tea = 3
+        life.tell('Термос · 3 порции чая')
+      }
+    },
+    canCook(p: T.Vector3) {
+      return !inside && camp.warm(p) && lakeDistance(p.x, p.z) > 18
+    },
+    cook(p: T.Vector3) {
+      if (this.canCook(p) && hunt.cook()) {
+        life.feed()
+        life.tell('Горячая еда · Сытость +55')
+      }
+    },
     get health() {
       return pack.health
     },
     eat() {
-      if (pack.health < 100 && !pack.rescuing && !pack.speaking && hunt.eat()) pack.heal()
+      if (
+        (life.satiety < 100 || pack.health < 100) &&
+        !pack.rescuing &&
+        !pack.speaking &&
+        hunt.eat()
+      ) {
+        life.feed()
+        pack.heal()
+      }
     },
     get hasGun() {
       return range.mode === 'hands' || range.mode === 'pocket'
@@ -591,6 +842,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         !bear.falling &&
         !inside &&
         !riding &&
+        lakeDistance(camera.position.x, camera.position.z) > 20 &&
         !pack.active &&
         !den.active &&
         camp.build(camera.position, yaw)
@@ -601,7 +853,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return holdingAxe
     },
     get canEquip() {
-      return !bear.falling && !inside && !riding && !pack.rescuing && !pack.speaking
+      return !plunge && !bear.falling && !inside && !riding && !pack.rescuing && !pack.speaking
     },
     equip(slot: 'gun' | 'axe') {
       if (bear.falling || inside || riding || pack.rescuing) return
@@ -677,14 +929,14 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       range.drop(p, software ? 0 : edge * (0.23 + 0.085 * ripple) + 0.04)
     },
     fire(camera: T.PerspectiveCamera) {
-      if (!inside && !riding)
+      if (!plunge && !inside && !riding)
         range.fire(camera, obstructed, (point, direction) => {
           impacts.blood(point, direction, true)
           pack.start()
         })
     },
     get engineSpeed() {
-      return riding && !camp.broken ? speed : null
+      return riding && !camp.broken && !events.stalled ? speed : null
     },
     get indoors() {
       return inside

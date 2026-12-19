@@ -338,6 +338,11 @@ export function createCamp(
     get broken() {
       return damage > 0
     },
+    warm(p: T.Vector3) {
+      return fires.some(
+        (f) => f.visible && Math.hypot(f.position.x - p.x, f.position.z - p.z) < 3.3,
+      )
+    },
     get campfire() {
       return count > 0
     },

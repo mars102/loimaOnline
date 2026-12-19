@@ -8,13 +8,15 @@ const stock = ref(props.game.shopStock())
 const greeting = ref('Здравствуйте! Что вам дать?')
 const dialog = ref<{ showModal(): void }>()
 onMounted(() => dialog.value?.showModal())
-function buy(product: 'can' | 'bottle') {
+function buy(product: 'can' | 'bottle' | 'sell') {
   const ok = props.game.purchase(product)
   stock.value = props.game.shopStock()
   greeting.value = ok
-    ? product === 'can'
-      ? 'Вот ваша тушёнка!'
-      : 'Держите «Талку» для обмена на манок.'
+    ? product === 'sell'
+      ? 'Добычу приняла, деньги у тебя.'
+      : product === 'can'
+        ? 'Вот ваша тушёнка!'
+        : 'Держите «Талку» для обмена на манок.'
     : 'На покупку не хватает денег.'
 }
 </script>
@@ -26,6 +28,9 @@ function buy(product: 'can' | 'bottle') {
         {{ stock.balance }} ₽ · В рюкзаке — консервы × {{ stock.cans
         }}{{ stock.item === 'bottle' ? ' · Талка' : stock.item === 'call' ? ' · Манок' : '' }}
       </p>
+      <button v-if="stock.payout" @click="buy('sell')">
+        Продать всю добычу · {{ stock.payout }} ₽
+      </button>
       <div class="goods">
         <button :disabled="stock.item !== 'empty'" @click="buy('bottle')">
           Водка «Талка»<br />{{

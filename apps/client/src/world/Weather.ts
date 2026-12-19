@@ -8,6 +8,8 @@ export const climate = {
   reach: 56,
   particles: 0.64,
   accumulated: 0,
+  squall: 0,
+  automatic: false,
   snow: 0.45,
   fog: 0,
   light: false,
@@ -19,14 +21,17 @@ export function weather(dt: number, period: string, forecast: string, light: boo
   const front = Math.sin((elapsed * Math.PI) / 49)
   const day =
     period === 'auto' ? T.MathUtils.smoothstep(sun, -0.65, 0.65) : period === 'day' ? 1 : 0
+  climate.automatic = forecast === 'auto'
   const storm =
-    forecast === 'auto' ? T.MathUtils.smoothstep(front, 0.32, 1) : Number(forecast === 'storm')
+    forecast === 'auto'
+      ? Math.max(climate.squall, T.MathUtils.smoothstep(front, 0.32, 1))
+      : Number(forecast === 'storm')
   climate.day.value = day
   climate.storm.value = storm
   climate.wind.value += dt * (1 + storm * 2)
   climate.fog =
     forecast === 'auto' ? T.MathUtils.smoothstep(-front, 0.4, 1) : Number(forecast === 'fog')
-  climate.snow = forecast === 'auto' ? Math.max(0, 0.35 + front * 0.65) : storm
+  climate.snow = forecast === 'auto' ? Math.max(storm, 0.35 + front * 0.65) : storm
   climate.accumulated += dt * climate.snow
   climate.light = light
 }

@@ -41,10 +41,11 @@ function refreshShop() {
   else session.purchase = 'Лавка · К двери справа · ' + Math.round(distance) + ' м'
 }
 export function shopStock() {
-  return { balance: hunt.balance, cans: hunt.cannedFood, item: hunt.inventory }
+  return { payout: hunt.payout, balance: hunt.balance, cans: hunt.cannedFood, item: hunt.inventory }
 }
-export function purchase(product: 'can' | 'bottle') {
+export function purchase(product: 'can' | 'bottle' | 'sell') {
   if (!session.shopping) return false
+  if (product === 'sell') return hunt.sell()
   return product === 'can' ? hunt.buyCan() : hunt.buy()
 }
 let interior: T.Scene | undefined
@@ -134,6 +135,7 @@ let forest: ReturnType<typeof createForest>,
   inForest = false
 function setForest(enabled: boolean) {
   silenceMovement()
+  setZoom(false)
   inForest = enabled
   document.body.classList.remove('rescue')
   document.body.classList.toggle('forest', enabled)
@@ -159,19 +161,54 @@ function setForest(enabled: boolean) {
     stopView()
   }
 }
+function setZoom(on: boolean) {
+  session.zoom = on
+  camera.zoom = on ? 3.5 : 1
+  camera.updateProjectionMatrix()
+}
 function updateForest(f: number, r: number, dt: number) {
-  const state = forest.update(camera, yaw, pitch, f, r, dt, keys.delete('KeyE'))
+  const state = forest.update(
+    camera,
+    yaw,
+    pitch,
+    f,
+    r,
+    dt,
+    keys.delete('KeyE'),
+    keys.has('ShiftLeft') ||
+      keys.has('ShiftRight') ||
+      Math.hypot(motion.forward, motion.right) > 0.9,
+  )
+  if (session.zoom && (forest.indoors || state.riding || forest.battle || forest.shooting))
+    setZoom(false)
+  const life = forest.life
+  session.warmth = Math.round(life.warmth)
+  session.stamina = Math.round(life.stamina)
+  session.satiety = Math.round(life.satiety)
+  session.wet = life.wet
+  session.tea = life.tea
+  session.canTea = forest.canTea(camera.position)
+  session.canCook = forest.canCook(camera.position) && !!(hunt.meat || hunt.fish)
   session.wood = forest.wood
   session.axe = forest.axe
   session.hasGun = forest.hasGun
   session.holdingAxe = forest.holdingAxe
   session.canEquip = forest.canEquip
-  session.canBuild = !state.riding && !forest.indoors && !forest.battle && forest.wood >= 3
+  session.canBuild =
+    !forest.plunging &&
+    Math.hypot(camera.position.x + 39, camera.position.z + 52) > 20 &&
+    !state.riding &&
+    !forest.indoors &&
+    !forest.battle &&
+    forest.wood >= 3
   session.health = forest.health
   session.food = hunt.cannedFood
   if (session.bag)
     session.supplies = [
       hunt.inventory === 'call' ? 'Манок' : hunt.inventory === 'bottle' ? 'Водка «Талка»' : '',
+      hunt.meat ? 'Мясо × ' + hunt.meat : '',
+      hunt.fish ? 'Окунь × ' + hunt.fish : '',
+      hunt.pelts ? 'Шкуры × ' + hunt.pelts : '',
       hunt.cannedFood ? 'Консервы × ' + hunt.cannedFood : '',
     ].filter(Boolean)
 
@@ -195,10 +232,19 @@ function updateForest(f: number, r: number, dt: number) {
   session.hint = hint
 }
 // Keep audio playback in the original click/keyboard activation.
-export function backpack(action: 'close' | 'build' | 'eat' | 'gun' | 'axe' = 'close') {
-  if (!inForest) return
+export function backpack(
+  action: 'close' | 'tea' | 'cook' | 'zoom' | 'take' | 'build' | 'eat' | 'gun' | 'axe' = 'close',
+) {
+  if (!inForest || forest.plunging) return
   if (session.bag) {
     session.bag = false
+    if (action === 'tea') forest.drink()
+    if (action === 'take') forest.takeTea(camera.position)
+    if (action === 'cook') forest.cook(camera.position)
+    if (action === 'zoom') {
+      forest.pocket()
+      setZoom(!session.zoom)
+    }
     if (action === 'eat') forest.eat()
     if (action === 'gun' || action === 'axe') forest.equip(action)
     if (action === 'build' && session.canBuild) forest.build(camera, yaw)
@@ -346,6 +392,11 @@ document.addEventListener('keydown', (e) => {
   }
   if (session.bag) {
     if (!e.repeat && (e.code === 'KeyI' || e.code === 'Escape')) backpack()
+    return
+  }
+  if (inForest && active && e.code === 'KeyB' && !e.repeat) {
+    forest.pocket()
+    setZoom(!session.zoom)
     return
   }
   if (inForest && e.code === 'KeyI') {

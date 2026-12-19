@@ -1,3 +1,4 @@
+import { shore } from './Lake'
 import * as T from 'three'
 import { forestStartZ, trail } from '@loima/shared'
 import { climate } from '../Weather'
@@ -48,7 +49,7 @@ export function understory(scene: T.Scene, ground: Ground, trees: ForestTree[]) 
     const z = random() * (forestStartZ + 112) - 94
     const side = random() < 0.5 ? 1 : -1
     const x = trail(z) + side * (2.15 + random() ** 2 * 26)
-    if (clearing(x, z) || denDistance(x, z) < 5) continue
+    if (shore(x, z) || clearing(x, z) || denDistance(x, z) < 5) continue
     const y = ground(x, z)
     const tx = Math.floor(x / 20),
       tz = Math.floor(z / 20),
