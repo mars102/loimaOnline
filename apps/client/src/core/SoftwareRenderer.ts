@@ -32,7 +32,7 @@ export class SoftwareRenderer {
   capabilities = { getMaxAnisotropy: () => 1 }
   setSize: (w: number, h: number) => void
   render: (sc: T.Scene, cam: T.PerspectiveCamera) => void
-  player?: T.Group
+  residents?: T.Group
   invalidate: () => void
   constructor(getWorld: () => World) {
     const canvas = document.createElement('canvas'),
@@ -128,19 +128,19 @@ export class SoftwareRenderer {
           }
         })
       }
-      const player = sc === scene ? this.player : undefined
+      const residents = sc === scene ? this.residents : undefined
       if (!faces) {
         sc.updateMatrixWorld(true)
         faces = []
-        const visible = player?.visible
-        if (player) player.visible = false
+        const visible = residents?.visible
+        if (residents) residents.visible = false
         collect(sc, faces)
-        if (player) player.visible = !!visible
+        if (residents) residents.visible = !!visible
       }
       const staticCount = faces.length
-      if (player?.visible) {
-        player.updateMatrixWorld(true)
-        collect(player, faces)
+      if (residents?.visible) {
+        residents.updateMatrixWorld(true)
+        collect(residents, faces)
       }
       const cy = Math.cos(cam.rotation.y),
         sy = Math.sin(cam.rotation.y),

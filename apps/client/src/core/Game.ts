@@ -1,3 +1,4 @@
+import { residents } from '../world/village/Residents'
 import { createPlayer } from '../entities/Player'
 import { graphics, profiles } from './Graphics'
 import { climate } from '../world/Weather'
@@ -34,7 +35,8 @@ const player = createPlayer(scene, renderer instanceof SoftwareRenderer, () => {
   redraw = true
 })
 player.dress(hunt.worn)
-if (renderer instanceof SoftwareRenderer) renderer.player = player.body
+const villagers = residents(scene, renderer instanceof SoftwareRenderer)
+if (renderer instanceof SoftwareRenderer) renderer.residents = villagers.group
 export function toggleCamera() {
   if (!session.riding) return
   session.thirdPerson = !session.thirdPerson
@@ -711,6 +713,8 @@ function frame(now: number) {
     if (renderer instanceof SoftwareRenderer) renderer.invalidate()
     redraw = true
   }
+  if (villagers.update(now, camera, started && active && !inForest && !session.insideShop))
+    redraw = true
   camera.updateMatrix()
   if (
     (inForest &&
