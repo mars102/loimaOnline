@@ -54,11 +54,10 @@ function facade() {
     emissiveIntensity: 0.34,
   })
 }
-export function panelHomes({
-  scene,
-  buildings,
-  obstacles,
-}: Pick<VillageKit, 'scene' | 'buildings' | 'obstacles'>) {
+export function panelHomes(
+  { scene, buildings, obstacles }: Pick<VillageKit, 'scene' | 'buildings' | 'obstacles'>,
+  wallMaterial: T.Material = facade(),
+) {
   const home = model(scene)
   const root = home.node
   const box = (c: number, x: number, y: number, z: number, w: number, h: number, d: number) =>
@@ -67,7 +66,7 @@ export function panelHomes({
     snow = 0xe6edf4,
     green = 0x26524b
   box(frame, 0, 4.8, 0, width, 9.6, depth)
-  const wall = new T.Mesh(new T.PlaneGeometry(width, 9.6), facade())
+  const wall = new T.Mesh(new T.PlaneGeometry(width, 9.6), wallMaterial)
   const roof = new T.Mesh(
     new T.BoxGeometry(21.65, 0.23, 5.63),
     new T.MeshStandardMaterial({ color: snow }),
@@ -111,7 +110,7 @@ export function panelHomes({
       z = 88 + 15 * i
     house.name = 'Панельный дом ' + (i + 1)
     house.position.set(x, elevation(x, z), z)
-    house.rotation.y = angle
+    house.rotation.set(0, angle, 0)
     if (i) scene.add(house)
     const footprint = { x, z, w: width, d: depth, angle }
     buildings.push(footprint)

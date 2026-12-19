@@ -14,7 +14,7 @@ test('the turn by the bank descends to level ground in front of all three buildi
   expect(heights[0]).toBeCloseTo(0)
   for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeLessThan(heights[i - 1])
   const buildings: Footprint[] = []
-  panelHomes({ scene: new T.Scene(), obstacles: [], buildings })
+  panelHomes({ scene: new T.Scene(), obstacles: [], buildings }, new T.MeshBasicMaterial())
   expect(buildings).toHaveLength(3)
   for (const { x, z, w, d, angle } of buildings) {
     for (const u of [-w / 2, 0, w / 2])
@@ -25,5 +25,20 @@ test('the turn by the bank descends to level ground in front of all three buildi
         )
         expect(y).toBeCloseTo(heights[3])
       }
+  }
+})
+
+test('all three front walls lie on one line and face the same way', () => {
+  const scene = new T.Scene()
+  panelHomes({ scene, buildings: [], obstacles: [] }, new T.MeshBasicMaterial())
+  const [first, ...rest] = scene.children
+  expect(rest).toHaveLength(2)
+  for (const [index, house] of rest.entries()) {
+    for (const x of [-10.5, 10.5]) {
+      const corner = first.worldToLocal(house.localToWorld(new T.Vector3(x, 0, 5)))
+      expect(corner.x).toBeCloseTo(x + (index + 1) * Math.hypot(21, 15))
+      expect(corner.y).toBeCloseTo(0)
+      expect(corner.z).toBeCloseTo(5)
+    }
   }
 })
