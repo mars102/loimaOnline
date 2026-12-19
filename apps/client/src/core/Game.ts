@@ -1,3 +1,4 @@
+import { villageDogs } from '../world/village/Dogs'
 import { residents } from '../world/village/Residents'
 import { createPlayer } from '../entities/Player'
 import { graphics, profiles } from './Graphics'
@@ -38,12 +39,13 @@ const player = createPlayer(scene, renderer instanceof SoftwareRenderer, () => {
   redraw = true
 })
 player.dress(hunt.worn)
+const dogs = villageDogs(scene)
 const villagers = residents(scene, renderer instanceof SoftwareRenderer)
 const cars = traffic(scene, lane, renderer instanceof SoftwareRenderer, stopCenter)
 if (renderer instanceof SoftwareRenderer) {
   const dynamic = new T.Group()
   scene.add(dynamic)
-  dynamic.add(villagers.group, cars.group)
+  dynamic.add(villagers.group, cars.group, dogs.group)
   renderer.residents = dynamic
 }
 export function toggleCamera() {
@@ -771,6 +773,7 @@ function frame(now: number) {
   if (villagers.update(now, camera, villageActive, cars.blocks)) redraw = true
   if (cars.update(dt, camera, villagers.group, villageActive)) redraw = true
   if (cars.riding) cars.rideView(camera, yaw, pitch)
+  if (villageActive && dogs.update(dt, camera, cars.busPosition, cars.riding)) redraw = true
   camera.updateMatrix()
   if (
     (inForest &&

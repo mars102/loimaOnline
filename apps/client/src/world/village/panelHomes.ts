@@ -103,6 +103,22 @@ export function panelHomes(
     box(snow, x, 11.68, -0.75, 0.78, 0.12, 0.98)
     for (const z of [-1, 1]) box(frame, s * 10.46, 4.92, z * 5.08, 0.12, 9.5, 0.13)
   }
+  // Keep the walk to each entrance and the road clear.
+  for (const s of [-1, 1]) {
+    const x = s * 2.85
+    for (const edge of [-0.78, 0.78]) {
+      box(green, x + edge, 0.42, 6.34, 0.075, 0.84, 0.075)
+      box(green, x + edge, 0.21, 6.78, 0.075, 0.42, 0.075)
+    }
+    for (const y of [0.64, 0.83]) box(0x986039, x, y, 6.34, 1.96, 0.14, 0.08)
+    box(0x986039, x, 0.43, 6.56, 1.96, 0.09, 0.52)
+    box(snow, x, 0.49, 6.56, 1.95, 0.05, 0.51)
+    box(0xffe6af, s * 6, 2.56, 5.22, 0.39, 0.17, 0.19)
+    for (let i = 0; i < 5; i++) box(green, s * 8.98, 0.21, 6.3 + i * 0.16, 1.53, 0.39, 0.14)
+    box(snow, s * 8.98, 0.44, 6.62, 1.55, 0.12, 0.83)
+    for (let j = 0; j < 5; j++)
+      home.add(0x375342, s * 8.98 + 0.26 * (j - 2), 0.55, 6.62, 0.19, 0.28, 0.2)
+  }
   home.finish()
   for (let i = 0; i < 3; i++) {
     const house = i === 0 ? root : root.clone()
@@ -117,6 +133,13 @@ export function panelHomes(
     obstacles.push(footprint)
     for (const side of [-1, 1]) {
       const p = house.localToWorld(new T.Vector3(side * 6, 0, 5.9))
+      for (const [u, w] of [
+        [2.85, 1.96],
+        [8.98, 1.55],
+      ]) {
+        const yard = house.localToWorld(new T.Vector3(side * u, 0, 6.6))
+        obstacles.push({ x: yard.x, z: yard.z, w, d: 0.82, angle })
+      }
       obstacles.push({ x: p.x, z: p.z, w: 3.1, d: 1.8, angle })
     }
   }

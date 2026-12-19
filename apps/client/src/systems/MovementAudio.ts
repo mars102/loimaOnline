@@ -193,3 +193,47 @@ export function trafficSound(index: number) {
   }
   return { update, stop }
 }
+
+let barkBuffer: AudioBuffer | undefined
+export function bark(distance: number, pan: number, rate: number) {
+  if (!ctx || ctx.state !== 'running' || distance >= 32 || document.hidden) return
+  if (!barkBuffer) {
+    const n = Math.floor(ctx.sampleRate * 0.28)
+    barkBuffer = ctx.createBuffer(1, n, ctx.sampleRate)
+    const data = barkBuffer.getChannelData(0)
+    let phase = 0
+    for (let i = 0; i < n; i++) {
+      const t = i / ctx.sampleRate
+      phase +=
+        ((120 + 112 * Math.sin(Math.min(1, t / 0.135) * Math.PI) + Math.random() * 12) *
+          2 *
+          Math.PI) /
+        ctx.sampleRate
+      const voiced =
+        Math.sin(phase) +
+        0.75 * Math.sin(phase * 3) +
+        0.58 * Math.sin(phase * 5) +
+        0.28 * Math.sin(phase * 8)
+      data[i] =
+        Math.tanh(voiced + (Math.random() - 0.5) * 0.76) *
+        Math.min(1, t * 120) *
+        Math.exp(-t * 9) *
+        (1 - i / n)
+    }
+  }
+  const stereo = ctx.createStereoPanner?.()
+  if (stereo) {
+    stereo.pan.value = Math.max(-1, Math.min(1, pan))
+    stereo.connect(ctx.destination)
+  }
+  source(
+    ctx,
+    barkBuffer,
+    0,
+    barkBuffer.duration,
+    0.57 * (1 - distance / 32) ** 2,
+    rate,
+    false,
+    stereo ?? ctx.destination,
+  )
+}

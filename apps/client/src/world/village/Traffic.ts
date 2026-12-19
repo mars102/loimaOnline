@@ -333,6 +333,7 @@ export function traffic(
   }
   return {
     group,
+    busPosition: bus?.root.position,
     blocks,
     update,
     stop,
