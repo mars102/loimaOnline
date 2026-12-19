@@ -3,10 +3,15 @@ export const bottlePrice = 350
 export const canPrice = 75
 type Item = 'empty' | 'bottle' | 'call'
 
+export const species = ['Окунь', 'Щука', 'Плотва', 'Лещ'] as const
+export type Fish = (typeof species)[number]
 export class Hunt {
   meat = 0
   pelts = 0
-  fish = 0
+  catchCounts: Record<Fish, number> = { Окунь: 0, Щука: 0, Плотва: 0, Лещ: 0 }
+  get fish() {
+    return species.reduce((n, k) => n + this.catchCounts[k], 0)
+  }
   private earnings = 0
   get payout() {
     return this.meat * 60 + this.pelts * 180 + this.fish * 90
@@ -14,12 +19,13 @@ export class Hunt {
   sell() {
     if (!this.payout) return false
     this.earnings += this.payout
-    this.meat = this.pelts = this.fish = 0
+    this.meat = this.pelts = 0
+    for (const k of species) this.catchCounts[k] = 0
     this.save()
     return true
   }
-  collect(kind: 'fish' | 'meat' | 'pelt') {
-    if (kind === 'fish') this.fish++
+  collect(kind: 'fish' | 'meat' | 'pelt', fish: Fish = 'Окунь') {
+    if (kind === 'fish') this.catchCounts[fish]++
     else {
       this.meat++
       if (kind === 'pelt') this.pelts++
@@ -27,7 +33,8 @@ export class Hunt {
     this.save()
   }
   cook() {
-    if (this.fish) this.fish--
+    const fish = species.find((k) => this.catchCounts[k] > 0)
+    if (fish) this.catchCounts[fish]--
     else if (this.meat) this.meat--
     else return false
     this.save()
@@ -53,7 +60,13 @@ export class Hunt {
         data.eaten >= 0 &&
         data.eaten <= data.cans
       ) {
-        for (const key of ['fish', 'meat', 'pelts', 'earnings'] as const)
+        if (data.catchCounts) {
+          for (const k of species)
+            if (Number.isSafeInteger(data.catchCounts[k]) && data.catchCounts[k] >= 0)
+              this.catchCounts[k] = data.catchCounts[k]
+        } else if (Number.isSafeInteger(data.fish) && data.fish > 0)
+          this.catchCounts.Окунь = data.fish
+        for (const key of ['meat', 'pelts', 'earnings'] as const)
           if (Number.isSafeInteger(data[key]) && data[key] >= 0) this[key] = data[key]
         this.item = data.item
         this.cans = data.cans
@@ -70,6 +83,7 @@ export class Hunt {
         'loima.trip.v2',
         JSON.stringify({
           fish: this.fish,
+          catchCounts: this.catchCounts,
           meat: this.meat,
           pelts: this.pelts,
           earnings: this.earnings,

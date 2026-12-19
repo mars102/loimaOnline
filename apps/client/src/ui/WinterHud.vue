@@ -28,6 +28,17 @@ defineEmits<{
     >
     <strong>{{ session.shooting ? 'Двустволка · ЛКМ или пробел' : 'Зимний лес' }}</strong>
     <span id="rideHint">{{ session.hint }}</span>
+    <div v-if="session.fishing && session.fishing !== 'Вываживание'" class="gear">
+      <button @click="$emit('weapon', 'drop')">
+        {{
+          session.fishing === 'Улов'
+            ? 'G · На лёд'
+            : session.fishing === 'Бур'
+              ? 'G · Положить бур'
+              : 'G · Положить удочку'
+        }}
+      </button>
+    </div>
     <div v-if="session.canEquip && (session.hasGun || session.axe)" class="gear">
       <button
         v-if="session.hasGun"
@@ -122,11 +133,11 @@ defineEmits<{
     <ul>
       <li v-for="item in session.supplies" :key="item">{{ item }}</li>
       <li>Дрова × {{ session.wood }}</li>
-      <li v-for="i in 5 - session.supplies.length" :key="i"></li>
+      <li v-for="i in Math.max(0, 5 - session.supplies.length)" :key="i"></li>
     </ul>
     <p>
-      Озеро слева от тропы у знака. Бур и удочка на берегу. У костра можно приготовить улов. Добычу
-      принимает Вера.
+      Озеро слева от тропы у знака. Бур и удочка на берегу. Чтобы подобрать рыбу со льда, положи
+      удочку и подойди к улову. У костра можно приготовить улов. Добычу принимает Вера.
     </p>
     <button v-if="session.canTea" @click="$emit('bag', 'take')">Взять термос с мотособаки</button>
     <button v-if="session.tea" @click="$emit('bag', 'tea')">Выпить чай · {{ session.tea }}</button>

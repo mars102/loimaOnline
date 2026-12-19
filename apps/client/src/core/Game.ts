@@ -179,7 +179,11 @@ function updateForest(f: number, r: number, dt: number) {
       keys.has('ShiftRight') ||
       Math.hypot(motion.forward, motion.right) > 0.9,
   )
-  if (session.zoom && (forest.indoors || state.riding || forest.battle || forest.shooting))
+  session.fishing = forest.fishing
+  if (
+    session.zoom &&
+    (forest.fishing || forest.indoors || state.riding || forest.battle || forest.shooting)
+  )
     setZoom(false)
   const life = forest.life
   session.warmth = Math.round(life.warmth)
@@ -207,7 +211,7 @@ function updateForest(f: number, r: number, dt: number) {
     session.supplies = [
       hunt.inventory === 'call' ? 'Манок' : hunt.inventory === 'bottle' ? 'Водка «Талка»' : '',
       hunt.meat ? 'Мясо × ' + hunt.meat : '',
-      hunt.fish ? 'Окунь × ' + hunt.fish : '',
+      ...Object.entries(hunt.catchCounts).map(([name, n]) => (n ? name + ' × ' + n : '')),
       hunt.pelts ? 'Шкуры × ' + hunt.pelts : '',
       hunt.cannedFood ? 'Консервы × ' + hunt.cannedFood : '',
     ].filter(Boolean)
@@ -268,6 +272,11 @@ export function interact() {
 }
 
 export function weapon(action: 'pocket' | 'drop' | 'gun' | 'axe' | 'reload') {
+  if (active && inForest && forest.fishing && action === 'drop') {
+    forest.putGear()
+    updateForest(0, 0, 0)
+    return
+  }
   if (!active || !inForest || !forest.canEquip) return
   if (action === 'reload') {
     if (!forest.shooting || forest.ammo === 2) return

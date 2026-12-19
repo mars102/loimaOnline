@@ -1,3 +1,5 @@
+import type { Fish } from '../../systems/Hunt'
+import { fishing } from './Fishing'
 import * as T from 'three'
 import { outdoorAudio } from '../../systems/MovementAudio'
 export const lakeX = -39,
@@ -141,90 +143,44 @@ export function lake(scene: T.Scene) {
     new T.Points(coords(bubbles), new T.PointsMaterial({ color: 0xe6ffff, size: 0.064 })),
     new T.LineSegments(coords(lines), new T.LineBasicMaterial({ color: 0xe3ffff })),
   )
-  const hole = disk(0.29, 0x0b2335, 13, 0, 0.012)
-  const auger = new T.Group(),
-    rod = new T.Group()
-  root.add(auger, rod)
-  auger.position.set(13, 0, 0)
-  rod.position.set(13.45, 0.06, 0.5)
-  mesh(auger, new T.CylinderGeometry(0.023, 0.023, 1.52), 0x6bbccc, 0, 0.76, 0)
-  for (let i = 0; i < 6; i++)
-    mesh(
-      auger,
-      new T.CylinderGeometry(0.14, 0.14, 0.026, 10),
-      0x1b819b,
-      0,
-      0.1 + i * 0.11,
-      0,
-    ).rotation.x = 0.31
-  mesh(auger, new T.BoxGeometry(0.52, 0.06, 0.06), 0xd8531b, 0.2, 1.52, 0)
-  mesh(rod, new T.CylinderGeometry(0.012, 0.036, 1.16), 0xc47a34, 0, 0.53, 0).rotation.z = 0.39
-  mesh(rod, new T.CylinderGeometry(0.046, 0.052, 0.28), 0x241e1b, -0.044, 0.12, 0).rotation.z = 0.39
-  mesh(
-    rod,
-    new T.CylinderGeometry(0.095, 0.095, 0.056, 14),
-    0xc73a1b,
-    -0.16,
-    0.31,
-    0.05,
-  ).rotation.x = 1.57
-  mesh(
-    rod,
-    new T.CylinderGeometry(0.044, 0.044, 0.067, 12),
-    0xaaaaaa,
-    -0.16,
-    0.31,
-    0.05,
-  ).rotation.x = 1.57
-  const float = mesh(root, new T.SphereGeometry(0.052), 0xff391e, 13, 0.065, 0)
-  const line = mesh(root, new T.CylinderGeometry(0.004, 0.004, 1.1, 5), 0xdcecea, 13, 0.55, 0.25)
-  line.rotation.x = 0.46
-  const perch = new T.Group()
-  root.add(perch)
-  const body = mesh(perch, new T.SphereGeometry(1, 14, 9), 0x92a464, 0, 0, 0)
-  body.scale.set(0.061, 0.19, 0.045)
-  for (const s of [-1, 1]) {
-    mesh(perch, new T.SphereGeometry(0.012, 6, 6), 0x100e0a, 0.029, 0.125, 0.027 * s)
-    const fin = mesh(perch, new T.ConeGeometry(0.045, 0.109, 5), 0xe06629, s * 0.024, -0.2, 0)
-    fin.rotation.z = s * 0.32
-  }
-  for (let i = 0; i < 5; i++) {
-    const band = mesh(perch, new T.SphereGeometry(1, 10, 5), 0x384938, -0.02, (i - 2) * 0.044, 0)
-    band.scale.set(0.032, 0.009, 0.046)
-  }
-  let catchTime = 0
-  let time = 0,
-    stage = 0,
-    stress = 0,
+  const gear = fishing(root, weak, crack)
+  let stress = 0,
     previous = -1
   function reset() {
-    time = stage = stress = 0
-    catchTime = 0
-    perch.visible = false
+    stress = 0
     previous = -1
+    gear.reset()
     for (const m of holes) m.visible = false
-    hole.visible = float.visible = line.visible = false
-    auger.position.set(13, 0, 0)
-    rod.rotation.z = 0
   }
   reset()
   return {
     reset,
-    step(p: T.Vector3, dt: number, action: boolean, riding: boolean) {
+    pose: gear.pose,
+    drop: gear.drop,
+    release: gear.release,
+    get held() {
+      return gear.held
+    },
+    step(
+      p: T.Vector3,
+      dt: number,
+      action: boolean,
+      riding: boolean,
+      yaw: number,
+    ): {
+      focus?: T.Vector3
+      fall?: boolean
+      busy?: boolean
+      fish?: Fish
+      miss?: boolean
+      hint?: string
+      label?: string
+    } {
       const x = p.x - lakeX,
         z = p.z - lakeZ
-      catchTime = Math.max(0, catchTime - dt)
-      perch.visible = catchTime > 0
-      if (perch.visible) {
-        perch.position.set(13, 0.13 + Math.sin((Math.PI * catchTime) / 1.3) * 0.84, 0)
-        perch.rotation.set(
-          0.28 * Math.cos(catchTime * 19),
-          catchTime * 4,
-          0.42 * Math.sin(catchTime * 15),
-        )
-      }
+      gear.bounce(dt)
       root.visible = Math.hypot(x, z) < 72
-      const near = Math.hypot(x - 13, z) < 2.5 && !riding
+      if (riding || Math.hypot(x, z) > 19) gear.drop()
       const index = weak.findIndex(([u, v]) => Math.hypot(x - u, z - v) < 2.13)
       if (index !== previous) {
         stress = 0
@@ -234,6 +190,7 @@ export function lake(scene: T.Scene) {
       if (index >= 0) {
         stress += dt
         if (stress > (holes[index].visible ? 0 : riding ? 0.19 : 0.68)) {
+          gear.drop()
           holes[index].visible = true
           stress = 0
           crack()
@@ -241,54 +198,12 @@ export function lake(scene: T.Scene) {
         }
         return { hint: 'Тонкий лёд! Уходи с трещин' }
       }
-      if (!near) {
-        rod.rotation.z = 0
-        if (stage >= 2) {
-          stage = 2
-          time = 0
-          line.visible = float.visible = false
-        }
-        return { hint: Math.hypot(x, z) < 19 ? 'Бур на восточном берегу · Обходи тёмный лёд' : '' }
+
+      if (!riding && Math.hypot(x, z) < 19) {
+        const result = gear.step(x, z, yaw, dt, action)
+        if (gear.held || result.label || result.busy) return result
       }
-      time += dt
-      if (stage === 0 && action) {
-        stage = 1
-        time = 0
-        crack()
-      }
-      if (stage === 1) {
-        auger.rotation.y = time * 12
-        auger.position.y = -Math.min(0.6, time * 0.45)
-        if (time > 1.45) {
-          stage = 2
-          hole.visible = true
-          auger.position.set(12.3, 0, 0.64)
-        }
-        return { hint: 'Бурим лунку…', busy: true }
-      }
-      if (stage === 2 && action) {
-        stage = 3
-        time = -2 - Math.random() * 3
-        line.visible = float.visible = true
-      } else if (stage === 3) {
-        const bite = time >= 0 && time < 1.6
-        float.position.y = bite
-          ? 0.018 + 0.03 * Math.sin(time * 22)
-          : 0.065 + 0.01 * Math.sin(time * 4)
-        rod.rotation.z = bite ? 0.11 * Math.sin(time * 15) : 0
-        if (action || time >= 1.6) {
-          stage = 2
-          line.visible = float.visible = false
-          rod.rotation.z = 0
-          if (action && bite) catchTime = 1.3
-          return { fish: action && bite, miss: !bite }
-        }
-        return {
-          label: bite ? 'E · Подсечь!' : 'E · Вытянуть',
-          hint: bite ? 'Клюёт!' : 'Следи за поплавком…',
-        }
-      }
-      return { label: stage === 0 ? 'E · Бурить' : 'E · Закинуть', hint: 'Зимняя рыбалка' }
+      return { hint: Math.hypot(x, z) < 19 ? 'Снасти на восточном берегу · Обходи тёмный лёд' : '' }
     },
   }
 }

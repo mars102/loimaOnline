@@ -22,6 +22,7 @@ export const useSession = defineStore('session', {
     holdingAxe: false,
     canEquip: false,
     health: 100,
+    fishing: '',
     food: 0,
     warmth: 100,
     satiety: 100,

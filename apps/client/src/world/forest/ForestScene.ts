@@ -2,7 +2,7 @@ import { encounters, atHut } from './Encounters'
 import { herd } from './Herd'
 import { Survival } from '../../systems/Survival'
 import { climate } from '../Weather'
-import { lake, shore, lakeDistance } from './Lake'
+import { lake, lakeX, lakeZ, shore, lakeDistance } from './Lake'
 import { windowPool } from '../cabin/WindowLight'
 import { snowSpray } from './SnowSpray'
 import { flutter } from '../../systems/ForestAudio'
@@ -444,8 +444,21 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       life = new Survival()
       life.tell('Лёха отогрел тебя у будки')
     }
-    const ice: Partial<ReturnType<typeof pond.step>> =
-      inside || den.active || pack.active ? {} : pond.step(p, dt, action, riding)
+    if (pond.held && (inside || pack.active || den.active)) pond.drop()
+    const ice: ReturnType<typeof pond.step> =
+      inside || den.active || pack.active ? {} : pond.step(p, dt, action, riding, yaw)
+    if (pond.held) {
+      if (range.mode === 'hands') range.pocket()
+      holdingAxe = false
+      action = false
+    }
+    if (ice.focus) {
+      const dx = p.x - ice.focus.x - lakeX,
+        dz = p.z - ice.focus.z - lakeZ
+      const delta = Math.atan2(dx, dz) - yaw
+      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 11))
+      pitch = T.MathUtils.damp(pitch, -Math.atan2(1.63, Math.hypot(dx, dz)) + 0.15, 11, dt)
+    }
     if (ice.fall) {
       if (riding) b.set(-20, 0, -52)
       waterEntry.copy(p)
@@ -457,8 +470,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
     if (ice.label || ice.fish || ice.miss || ice.busy) action = false
     if (ice.fish) {
-      hunt.collect('fish')
-      life.tell('Окунь в рюкзаке!')
+      hunt.collect('fish', ice.fish)
+      life.tell(ice.fish + ' в рюкзаке!')
     }
     if (ice.miss) life.tell('Сорвалась! Попробуй ещё')
     if (!inside) {
@@ -669,6 +682,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       vibration * 0.45 + kick,
       'YXZ',
     )
+    pond.pose(camera)
     prints?.move(0, p, riding ? 'sled' : 'boot')
     if (prints)
       for (const obj of wildlife.targets) {
@@ -697,16 +711,27 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         label: 'E · Оттащить',
         hint: 'Оттащи медвежонка на обочину',
       }
-    if (ice.label || (carcass && !dressed.has(carcass)))
+    if (pond.held || ice.label || ice.busy)
+      return {
+        yaw,
+        pitch,
+        riding: false,
+        near: !!ice.label,
+        label: ice.label || null,
+        hint: ice.miss
+          ? 'Сорвалась! Попробуй ещё'
+          : ice.fish
+            ? ice.fish + ' в рюкзаке!'
+            : ice.hint || life.message,
+      }
+    if (carcass && !dressed.has(carcass))
       return {
         yaw,
         pitch,
         riding: false,
         near: true,
-        label: ice.label || 'E · Разделать',
-        hint: ice.label?.includes('Подсечь')
-          ? ice.hint
-          : life.message || ice.hint || 'Мясо и шкура',
+        label: 'E · Разделать',
+        hint: life.message || 'Мясо и шкура',
       }
     const pickup = !riding && range.canTake(p)
     const carrying = range.mode === 'pocket' || range.mode === 'hands'
@@ -764,6 +789,12 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
   }
   return {
+    get fishing() {
+      return pond.held
+    },
+    putGear() {
+      pond.release()
+    },
     get plunging() {
       return plunge > 0
     },
@@ -853,7 +884,15 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return holdingAxe
     },
     get canEquip() {
-      return !plunge && !bear.falling && !inside && !riding && !pack.rescuing && !pack.speaking
+      return (
+        !pond.held &&
+        !plunge &&
+        !bear.falling &&
+        !inside &&
+        !riding &&
+        !pack.rescuing &&
+        !pack.speaking
+      )
     },
     equip(slot: 'gun' | 'axe') {
       if (bear.falling || inside || riding || pack.rescuing) return
