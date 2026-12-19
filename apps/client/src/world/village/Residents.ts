@@ -98,7 +98,12 @@ export function residents(scene: T.Scene, software: boolean) {
   })
   const forward = new T.Vector3()
   let last = -1
-  function update(now: number, camera: T.PerspectiveCamera, enabled: boolean) {
+  function update(
+    now: number,
+    camera: T.PerspectiveCamera,
+    enabled: boolean,
+    blockedByCar?: (x: number, z: number) => boolean,
+  ) {
     if (!enabled) {
       last = -1
       return false
@@ -120,8 +125,9 @@ export function residents(scene: T.Scene, software: boolean) {
       const distance = Math.hypot(cx, cz)
       const blocked = distance < 1.18 && dx * cx + dz * cz > 0
       const waiting = person.pause > 0 || blocked
-      const step = waiting ? 0 : Math.min(dist, dt * speed)
+      let step = waiting ? 0 : Math.min(dist, dt * speed)
       person.pause = Math.max(0, person.pause - dt)
+      if (step > 0 && blockedByCar?.(p.x + (dx * step) / dist, p.z + (dz * step) / dist)) step = 0
       if (step > 0) {
         p.x += (dx * step) / dist
         p.z += (dz * step) / dist

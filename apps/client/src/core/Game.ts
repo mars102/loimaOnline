@@ -24,10 +24,12 @@ import {
   valid,
   updateSnow,
   drawMap,
+  lane,
   distToRoad,
   stopCenter,
   SoftwareRenderer,
 } from '../world/village/VillageScene'
+import { traffic } from '../world/village/Traffic'
 import { useSession } from '../stores/session'
 const session = useSession()
 const hunt = new Hunt(true)
@@ -36,7 +38,13 @@ const player = createPlayer(scene, renderer instanceof SoftwareRenderer, () => {
 })
 player.dress(hunt.worn)
 const villagers = residents(scene, renderer instanceof SoftwareRenderer)
-if (renderer instanceof SoftwareRenderer) renderer.residents = villagers.group
+const cars = traffic(scene, lane, renderer instanceof SoftwareRenderer)
+if (renderer instanceof SoftwareRenderer) {
+  const dynamic = new T.Group()
+  scene.add(dynamic)
+  dynamic.add(villagers.group, cars.group)
+  renderer.residents = dynamic
+}
 export function toggleCamera() {
   if (!session.riding) return
   session.thirdPerson = !session.thirdPerson
@@ -440,10 +448,13 @@ $('full').onclick = async () => {
 const canvas: HTMLCanvasElement = renderer.domElement
 const motion = setupControls(keys)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) silenceMovement()
-  else if (started) unlockMovement()
+  if (document.hidden) {
+    silenceMovement()
+    cars.stop()
+  } else if (started) unlockMovement()
 })
 window.addEventListener('pagehide', silenceMovement)
+window.addEventListener('pagehide', cars.stop)
 function resumeAudio() {
   if (started) unlockMovement()
 }
@@ -639,8 +650,16 @@ function frame(now: number) {
           camera.position.x = T.MathUtils.clamp(camera.position.x + dx, -2.14, 2.14)
           camera.position.z = T.MathUtils.clamp(camera.position.z + dz, -0.57, 2.94)
         } else {
-          if (valid(camera.position.x + dx, camera.position.z)) camera.position.x += dx
-          if (valid(camera.position.x, camera.position.z + dz)) camera.position.z += dz
+          if (
+            valid(camera.position.x + dx, camera.position.z) &&
+            !cars.blocks(camera.position.x + dx, camera.position.z)
+          )
+            camera.position.x += dx
+          if (
+            valid(camera.position.x, camera.position.z + dz) &&
+            !cars.blocks(camera.position.x, camera.position.z + dz)
+          )
+            camera.position.z += dz
         }
         walk += dt * (run ? 16 : 9)
       } else walk = 0
@@ -713,8 +732,9 @@ function frame(now: number) {
     if (renderer instanceof SoftwareRenderer) renderer.invalidate()
     redraw = true
   }
-  if (villagers.update(now, camera, started && active && !inForest && !session.insideShop))
-    redraw = true
+  const villageActive = started && active && !inForest && !session.insideShop && !document.hidden
+  if (villagers.update(now, camera, villageActive, cars.blocks)) redraw = true
+  if (cars.update(dt, camera, villagers.group, villageActive)) redraw = true
   camera.updateMatrix()
   if (
     (inForest &&

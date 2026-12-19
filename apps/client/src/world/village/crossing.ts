@@ -95,29 +95,4 @@ export function crossing({
     const p = axis.localToWorld(new T.Vector3(i * 0.73, 0, -3.15))
     patch(p.x, p.z, 0.39, 3.55, axis.rotation.y, stripes).position.y = 0.026
   }
-  // Two people beside the side road, in metres relative to the crossing.
-  function walker(x: number, d: number, shirt: string) {
-    const body = new T.Group()
-    axis.add(body)
-    body.position.set(x, 0, -d)
-    const coat = flat(shirt),
-      trousers = flat('#353439'),
-      skin = flat('#ad7759')
-    function oval(x: number, y: number, z: number, w: number, h: number, m: T.Material) {
-      const o = mesh(new T.SphereGeometry(1, 10, 8), m, body)
-      o.scale.set(w, h, w * 0.85)
-      o.position.set(x, y, z)
-    }
-    oval(0, 1.15, 0, 0.235, 0.38, coat)
-    oval(0, 1.61, 0, 0.125, 0.159, skin)
-    oval(0, 1.71, -0.015, 0.13, 0.084, trousers)
-    for (const side of [-1, 1]) {
-      oval(side * 0.105, 0.49, 0, 0.106, 0.49, trousers)
-      oval(side * 0.105, 0.064, 0.05, 0.099, 0.065, trousers)
-      oval(side * 0.239, 1.13, 0, 0.073, 0.313, coat)
-      oval(side * 0.239, 0.82, 0, 0.055, 0.09, skin)
-    }
-  }
-  walker(4.34, 12.3, '#465676')
-  walker(3.8, 22, '#615043')
 }

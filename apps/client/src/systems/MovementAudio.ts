@@ -40,13 +40,14 @@ function source(
   volume: number,
   rate: number,
   loop = false,
+  destination: AudioNode = audio.destination,
 ) {
   const node = audio.createBufferSource(),
     gain = audio.createGain()
   node.buffer = buffer
   node.playbackRate.value = rate
   gain.gain.value = volume
-  node.connect(gain).connect(audio.destination)
+  node.connect(gain).connect(destination)
   if (loop) {
     node.loop = true
     node.loopStart = offset
@@ -164,4 +165,31 @@ export function growl() {
   filter.frequency.exponentialRampToValueAtTime(270, now + 1.35)
   sound.connect(filter).connect(audio.destination)
   sound.start(now)
+}
+
+export function trafficSound(index: number) {
+  let motor: Sound | undefined
+  function stop() {
+    if (!motor || !ctx) return
+    motor.gain.setTargetAtTime(0, ctx.currentTime, 0.04)
+    motor.node.stop(ctx.currentTime + 0.2)
+    motor = undefined
+  }
+  let pan: StereoPannerNode | undefined
+  function update(distance: number, speed: number, balance: number) {
+    if (!ctx || !bank || ctx.state !== 'running' || document.hidden || distance > 36) {
+      stop()
+      return
+    }
+    if (!motor) {
+      pan = ctx.createStereoPanner?.()
+      pan?.connect(ctx.destination)
+      motor = source(ctx, bank, 11, 5, 0, 0.7, true, pan ?? ctx.destination)
+    }
+    const now = ctx.currentTime
+    motor.node.playbackRate.setTargetAtTime(0.48 + index * 0.09 + speed * 0.04, now, 0.12)
+    motor.gain.setTargetAtTime((0.08 + speed * 0.023) * (1 - distance / 36) ** 2, now, 0.08)
+    pan?.pan.setTargetAtTime(balance * 0.85, now, 0.09)
+  }
+  return { update, stop }
 }

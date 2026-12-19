@@ -228,7 +228,7 @@ const roadPts = [
   [847, 173],
   [867, 67],
 ].map(point)
-const lane = new T.CatmullRomCurve3(roadPts.map((p) => new T.Vector3(p[0], 0, p[1])))
+export const lane = new T.CatmullRomCurve3(roadPts.map((p) => new T.Vector3(p[0], 0, p[1])))
 const tracks = [
   [
     [373, 162],
