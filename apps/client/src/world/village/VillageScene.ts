@@ -1,3 +1,4 @@
+import { makeSchool, schoolBirches } from './school'
 import { panelHomes } from './panelHomes'
 import { memorial } from './memorial'
 import { graphics, profiles } from '../../core/Graphics'
@@ -280,11 +281,6 @@ const tracks = [
     [862, 406],
     [880, 484],
   ],
-  [
-    [516, 404],
-    [460, 438],
-    [385, 494],
-  ],
 ].map((path) => path.map(point))
 function strip(
   curve: T.CatmullRomCurve3,
@@ -521,7 +517,7 @@ const bank = makeBank({ scene, mesh, box, flat, mat, sign, buildings, obstacles,
 playground({ bank, obstacles, box, dirt })
 const forecourt = bank.localToWorld(new T.Vector3(0, 0, 19))
 patch(forecourt.x, forecourt.z, 24, 7, 0.52, gravel).position.y = 0.008
-house(-72, 26, 16, 10, 3.4, 0.55, wood, metal, { hip: false })
+export const school = makeSchool({ scene, buildings, obstacles, sign })
 const cottage = house(-15.6, 26, 10, 10, 5.55, 0.43, mat('#987052', 'wood', 2), grey, {
   rise: 2.35,
   floors: 2,
@@ -614,7 +610,7 @@ house(-55, 43, 7, 5, 2.55, 0.6, wood, grey, { hip: false })
 house(-72, 110, 14, 7, 3, 0.55, white, metal, {}).position.y = elevation(-72, 110)
 house(105, 26, 27, 13, 5.1, 0.52, white, grey, { floors: 2 })
 house(88, 115, 21, 12, 3, 1.14, brown, grey, {})
-house(-113, 25, 42, 14, 4, 0.69, white, metal, {})
+house(-121, 25, 42, 14, 4, 0.69, white, metal, {})
 for (const [x, z] of [
   [-13, 70],
   [12, 87],
@@ -853,17 +849,24 @@ for (const [x, z, h] of [
   const p = shop.localToWorld(new T.Vector3(x, 0, z))
   tree(p.x, p.z, h)
 }
+for (const x of schoolBirches) {
+  const p = school.localToWorld(new T.Vector3(x, 0, -11))
+  tree(p.x, p.z, 10 + Math.sin(x))
+}
 trunks.count = ti
 leaves.count = li
 trunks.instanceMatrix.needsUpdate = leaves.instanceMatrix.needsUpdate = true
 const bush = new T.InstancedMesh(leavesGeo, leafMat, 420)
 scene.add(bush)
 bush.castShadow = true
+const schoolLocal = new T.Vector3()
 let bi = 0
 for (let i = 0; i < 850 && bi < 420; i++) {
   const x = rr(-100, 100),
     z = rr(-100, 100)
   if (openGround(x, z) || solid(x, z, 1) || distToRoad(x, z) < 7.5) continue
+  school.worldToLocal(schoolLocal.set(x, 0, z))
+  if (Math.abs(schoolLocal.x) < 17 && schoolLocal.z > -13 && schoolLocal.z < 15) continue
   dummy.position.set(x, 0.45 + elevation(x, z), z)
   dummy.scale.set(rr(0.3, 1.25), rr(0.35, 0.95), rr(0.4, 1.2))
   dummy.rotation.set(0, rr(0, 6), 0)
@@ -877,7 +880,7 @@ export const updateSnow =
   renderer instanceof T.WebGLRenderer ? snowfall(scene, compact.matches) : undefined
 function valid(x: number, z: number) {
   return (
-    ((Math.abs(x) < 99.6 && Math.abs(z) < 99.6) || (x > -120 && x < -25 && z > 48 && z < 140)) &&
+    ((Math.abs(x) < 99.6 && Math.abs(z) < 99.6) || (x > -128 && x < -25 && z > -68 && z < 140)) &&
     !solid(x, z, 0.4) &&
     !treePositions.some((p) => Math.hypot(x - p[0], z - p[1]) < 0.43)
   )
@@ -971,6 +974,7 @@ function drawMap(yaw: number) {
   mc.fillText('Мемориал', X(memorialPoint.x), Z(memorialPoint.z) - 11)
   mc.fillText('Магазин', X(shop.position.x) + 10, Z(shop.position.z) + 9)
   mc.fillText('Остановка', X(stopCenter.x) - 18, Z(stopCenter.z) - 6)
+  mc.fillText('Школа', X(school.position.x) - 15, Z(school.position.z) + 3)
   mc.fillText('СберБанк', X(-65), Z(-11))
   mc.fillStyle = '#e2f1e2'
   mc.font = '10px Arial'

@@ -126,9 +126,9 @@ onMounted(async () => {
     ><span><kbd>Shift</kbd> Бег</span><span><kbd>Space</kbd> Прыжок</span
     ><span><kbd>Мышь</kbd> Обзор</span><button id="streetView">← От лавки</button
     ><button id="rightView">От лавки →</button><button id="junctionView">Перекрёсток</button
-    ><button id="hollowView">Низина</button><button id="bankView">Сбербанк</button
-    ><button id="memorialView">Мемориал</button><button id="stopView">Остановка</button
-    ><button id="reset">↺ К магазину</button>
+    ><button id="hollowView">Низина</button><button id="schoolView">Школа</button
+    ><button id="bankView">Сбербанк</button><button id="memorialView">Мемориал</button
+    ><button id="stopView">Остановка</button><button id="reset">↺ К магазину</button>
   </div>
   <div id="touch">
     <div id="stick" aria-label="Джойстик движения"><i></i></div>

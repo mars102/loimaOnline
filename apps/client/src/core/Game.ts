@@ -27,6 +27,7 @@ import {
   drawMap,
   lane,
   distToRoad,
+  school,
   monument,
   stopCenter,
   SoftwareRenderer,
@@ -413,6 +414,14 @@ const bankView = () => {
   camera.rotation.set(pitch, yaw, 0, 'YXZ')
 }
 $('bankView').onclick = bankView
+$('schoolView').onclick = () => {
+  camera.position.copy(school.localToWorld(new T.Vector3(0, 1.69, -20)))
+  yaw = school.rotation.y + Math.PI
+  pitch = 0.14
+  vertical = 0
+  groundY = 1.69
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+}
 const memorialCenter = monument.getWorldPosition(new T.Vector3())
 $('memorialView').onclick = () => {
   camera.position.copy(monument.localToWorld(new T.Vector3(2, 0, 8.5)))
@@ -746,17 +755,19 @@ function frame(now: number) {
     $('coords').textContent =
       (60.5494782 - z / 111200).toFixed(5) + '° N · ' + (48.8099753 + x / 54650).toFixed(5) + '° E'
     $('location').textContent =
-      Math.hypot(x - memorialCenter.x, z - memorialCenter.z) < 9
-        ? 'Мемориал'
-        : Math.hypot(x + 41.6, z + 2.8) < 27
-          ? 'СберБанк'
-          : Math.hypot(x - stopCenter.x, z - stopCenter.z) < 10
-            ? 'Остановка'
-            : Math.hypot(x - shop.position.x, z - shop.position.z) < 23
-              ? 'Магазин-лавка'
-              : distToRoad(x, z) < 13
-                ? 'Улица На Лальск'
-                : 'Центр Лоймы'
+      Math.hypot(x - school.position.x, z - school.position.z) < 21
+        ? 'Школа · Центральная, 5'
+        : Math.hypot(x - memorialCenter.x, z - memorialCenter.z) < 9
+          ? 'Мемориал'
+          : Math.hypot(x + 41.6, z + 2.8) < 27
+            ? 'СберБанк'
+            : Math.hypot(x - stopCenter.x, z - stopCenter.z) < 10
+              ? 'Остановка'
+              : Math.hypot(x - shop.position.x, z - shop.position.z) < 23
+                ? 'Магазин-лавка'
+                : distToRoad(x, z) < 13
+                  ? 'Улица На Лальск'
+                  : 'Центр Лоймы'
   }
   if (
     bazaar.update(
