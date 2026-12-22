@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import KitIcon from './KitIcon.vue'
+import Lobby from './Lobby.vue'
 import Identity from './Identity.vue'
 import { profile } from '../stores/profile'
 import { wardrobe, type Garment } from '../systems/Hunt'
@@ -167,10 +168,11 @@ function toggleVisibility() {
                 ? session.forest || session.insideShop
                   ? 'Видимость только на улице'
                   : profile.network || 'Подключение…'
-                : 'Скрыт · другим будут видны персонаж и имя'
+                : profile.network || 'Скрыт · другим будут видны персонаж и имя'
             }}</small>
           </div>
         </div>
+        <Lobby v-if="profile.name && !session.forest" />
         <div class="metrics" v-if="session.forest">
           <div v-for="[label, n] in stats" :key="label">
             <small>{{ label }} · {{ n }}</small

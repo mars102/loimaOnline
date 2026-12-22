@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { profile, account } from '../stores/profile'
+import Lobby from './Lobby.vue'
+import Portrait from './Portrait.vue'
 import Identity from './Identity.vue'
 import { computed, ref } from 'vue'
 import { useSession } from '../stores/session'
@@ -125,13 +127,11 @@ function finishIdentity() {
     </form>
     <div v-else class="intro-box">
       <div class="eyebrow"><span class="dot"></span> ВИРТУАЛЬНАЯ ПРОГУЛКА</div>
-      <h2>Село <br />Лойма<span>.</span></h2>
-      <p>
-        Зимний день на улице На Лальск. Пройдись по знакомым местам, от площадки у магазина до
-        соседнего перекрёстка. Зайди внутрь остановки, чтобы прокатиться на мотособаке по зимнему
-        лесу.
-      </p>
-      <div class="touch-help">Двигайся джойстиком слева. Для обзора веди пальцем по экрану.</div>
+      <div class="welcome">
+        <h2>Село <br />Лойма<span>.</span></h2>
+        <Portrait v-if="session.stage !== 'playing'" />
+      </div>
+      <Lobby v-if="session.stage !== 'playing' && !session.requested" />
       <button type="button" id="start" class="primary" :aria-busy="loading" @click="emit('start')">
         <span aria-live="polite" id="startLabel"
           >{{ message
@@ -163,6 +163,24 @@ function finishIdentity() {
 </template>
 
 <style scoped>
+.welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.welcome h2 {
+  font-size: clamp(38px, 11vw, 74px);
+  margin: 0;
+}
+.welcome h2 br {
+  display: block;
+}
+#intro .intro-box:not(.profile) {
+  width: min(440px, 100%);
+  margin-block: auto;
+}
+
 #intro {
   overflow-y: auto;
   align-items: safe center;

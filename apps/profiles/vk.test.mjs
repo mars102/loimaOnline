@@ -61,6 +61,23 @@ test('VK launch checks app, user, timestamp and session without a cookie', async
     ])
     await post('nearby', { leave: true }, player.sessionToken)
     expect(await neighbors()).toEqual([])
+    const room = await (
+      await post('createRoom', { name: 'Зимовье', private: true }, player.sessionToken)
+    ).json()
+    expect(room.capacity).toBe(20)
+    expect(await (await post('rooms', {})).text()).not.toContain(room.id)
+    expect((await post('joinRoom', { room: 'wrong' }, second.sessionToken)).status).toBe(404)
+    await post('nearby', { ...position, room: room.id }, player.sessionToken)
+    expect(await neighbors()).toEqual([])
+    expect(
+      await (await post('nearby', { ...position, room: room.id }, second.sessionToken)).json(),
+    ).toHaveLength(1)
+    for (let i = 0; i < 19; i++) {
+      const guest = await (await post('vk', { query: launch(123, 9000 + i) })).json()
+      expect((await post('joinRoom', { room: room.id }, guest.sessionToken)).status).toBe(
+        i === 18 ? 409 : 200,
+      )
+    }
     const restored = await (await post('vk', { query })).json()
     expect(restored).toMatchObject({ name: identity.nickname, vkName: null })
     const save = { id: player.id, rev: 0, data: { trip: null, stag: true } }

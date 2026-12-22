@@ -25,6 +25,9 @@ export const profile = reactive({
   vkName: '',
   visible: false,
   network: '',
+  room: 'village',
+  roomName: 'Центр Лоймы',
+  invite: '',
 })
 function local(key: string) {
   try {
@@ -208,5 +211,18 @@ export async function vkDisplayName() {
 }
 export type Neighbor = { id: string; name: string; x: number; z: number; yaw: number }
 export function nearby(position: { x: number; z: number; yaw: number } | { leave: true }) {
-  return request<Neighbor[]>('nearby', position)
+  return request<Neighbor[]>('nearby', { ...position, room: profile.room })
+}
+
+export type Room = { id: string; name: string; private: boolean; online: number; capacity: number }
+export function listRooms() {
+  return request<Room[]>('rooms')
+}
+export async function enterRoom(input: { room: string } | { name: string; private: boolean }) {
+  const r = await request<Room>('room' in input ? 'joinRoom' : 'createRoom', input)
+  profile.room = r.id
+  profile.roomName = r.name
+  profile.invite = r.private ? r.id : ''
+  profile.network = ''
+  profile.visible = true
 }

@@ -54,6 +54,7 @@ export function villagePresence(scene: T.Scene) {
     joined = false,
     version = 0
   let list: Neighbor[] = []
+  let room = profile.room
   function leave() {
     if (!joined) return
     joined = false
@@ -71,6 +72,12 @@ export function villagePresence(scene: T.Scene) {
     group,
     update(now: number, dt: number, enabled: boolean, camera: T.PerspectiveCamera) {
       const previous = visible.size
+      if (room !== profile.room) {
+        room = profile.room
+        version++
+        list = []
+        last = -Infinity
+      }
       if (!enabled || !profile.visible || !profile.name || document.hidden) leave()
       else if (!busy && now - last > 650) {
         joined = true
@@ -85,7 +92,13 @@ export function villagePresence(scene: T.Scene) {
             received = performance.now()
             profile.network = 'В селе рядом · ' + players.length
           })
-          .catch(() => {
+          .catch((error) => {
+            if (version !== generation) return
+            if (['404', '409'].includes(error.message)) {
+              profile.visible = false
+              profile.network = error.message === '409' ? 'Сервер заполнен' : 'Сервер закрыт'
+              return
+            }
             profile.network = 'Нет связи с игроками'
           })
           .finally(() => {

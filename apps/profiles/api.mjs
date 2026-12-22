@@ -80,6 +80,25 @@ export function localProfiles() {
 export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production = false) {
   const db = new DatabaseSync(file)
   const nearby = new Map()
+  const capacity = 20
+  // Private room IDs are bearer invitations. Only public IDs appear in listings.
+  const rooms = new Map([['village', { id: 'village', name: 'Центр Лоймы', private: false }]])
+  function prune(now) {
+    for (const [id, p] of nearby) if (p.until <= now) nearby.delete(id)
+    for (const [id, r] of rooms) if (r.expires <= now) rooms.delete(id)
+  }
+  function summary(room) {
+    const online = [...nearby.values()].filter((p) => p.room === room.id).length
+    return { id: room.id, name: room.name, private: room.private, online, capacity }
+  }
+  function enter(room, player, sid, point) {
+    const now = Date.now()
+    const old = nearby.get(player)
+    if (old?.room !== room.id && summary(room).online >= capacity) return false
+    if (room.id !== 'village') room.expires = now + 1800000
+    nearby.set(player, { room: room.id, sid, point, until: now + (point ? 5000 : 30000) })
+    return true
+  }
   // Presence is transient. Public IDs are random and never expose VK or database IDs.
   const forget = (sid) => {
     for (const [id, p] of nearby) if (p.sid === sid) nearby.delete(id)
@@ -209,7 +228,30 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         )
         cookie(session)
       }
+      if (action === 'rooms') {
+        prune(Date.now())
+        return send(200, [...rooms.values()].filter((r) => !r.private).map(summary))
+      }
       if (!player) return send(401)
+      if (action === 'createRoom' || action === 'joinRoom') {
+        prune(Date.now())
+        let room = rooms.get(input.room)
+        if (action === 'createRoom') {
+          const name = typeof input.name === 'string' ? input.name.trim() : ''
+          if (!/^[\p{L}\p{N} _-]{2,28}$/u.test(name) || typeof input.private !== 'boolean')
+            return send(400)
+          if (
+            rooms.size >= 200 ||
+            [...rooms.values()].filter((r) => r.owner === player).length >= 5
+          )
+            return send(429)
+          room = { id: token(), owner: player, name, private: input.private }
+          rooms.set(room.id, room)
+        }
+        if (!room) return send(404)
+        if (!enter(room, player, sid, null)) return send(409)
+        return send(200, summary(room))
+      }
       if (action === 'identity') {
         const nickname = typeof input.nickname === 'string' ? input.nickname.trim() : ''
         const vkName = input.vkName
@@ -237,7 +279,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
       }
       if (action === 'nearby') {
         const now = Date.now()
-        for (const [id, p] of nearby) if (p.until <= now) nearby.delete(id)
+        prune(now)
         if (input.leave === true) {
           forget(sid)
           return send(200, [])
@@ -246,16 +288,20 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         if (![x, z, yaw].every(Number.isFinite) || Math.max(Math.abs(x), Math.abs(z)) > 101)
           return send(400)
         const { name } = db.prepare('SELECT name FROM players WHERE id=?').get(player)
-        const id = nearby.get(player)?.id ?? token()
+        const room = rooms.get(input.room ?? 'village')
+        if (!room) return send(404)
+        const old = nearby.get(player)
+        const id = (old?.room === room.id && old.sid === sid ? old.point?.id : null) ?? token()
         const point = { id, name, x, z, yaw }
-        nearby.set(player, { point, sid, until: now + 5000 })
+        if (!enter(room, player, sid, point)) return send(409)
         return send(
           200,
           [...nearby.values()]
+            .filter((p) => p.room === room.id && p.point)
             .map((p) => p.point)
             .filter((p) => p.id !== id && Math.hypot(p.x - x, p.z - z) <= 36)
             .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
-            .slice(0, 12),
+            .slice(0, capacity - 1),
         )
       }
       if (action === 'save') {
