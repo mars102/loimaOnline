@@ -4,7 +4,7 @@ import { encounters, atHut } from './Encounters'
 import { herd } from './Herd'
 import { Survival } from '../../systems/Survival'
 import { climate } from '../Weather'
-import { lake, lakeX, lakeZ, shore, lakeDistance } from './Lake'
+import { lake, lakeX, lakeZ, lakeDistance } from './Lake'
 import { windowPool } from '../cabin/WindowLight'
 import { snowSpray } from './SnowSpray'
 import { flutter } from '../../systems/ForestAudio'
@@ -13,7 +13,7 @@ import { tracks } from '../Tracks'
 import { createDen, denDistance } from './Den'
 import { touchesBike, vehicleStains } from './VehicleHits'
 import { createBranches } from './Branches'
-import { forestStartZ } from '@loima/shared'
+import { forestStartZ, forestLayout } from '@loima/shared'
 import { createBear } from './Bear'
 import { forestImpacts, type Ground } from './Impacts'
 import { createWildlife } from './Wildlife'
@@ -21,7 +21,7 @@ import { createPack } from './Pack'
 import { createCamp } from './Camp'
 import { Hunt, playCall } from '../../systems/Hunt'
 import { createRange } from './CanRange'
-import { createCabin, doorZ, clearing } from '../cabin/cabin'
+import { createCabin, doorZ } from '../cabin/cabin'
 import { winter, type ForestTree } from './winter'
 import * as T from 'three'
 
@@ -29,8 +29,7 @@ import { snowBike } from '../../entities/SnowDog'
 import { trail, isCabinExit } from '@loima/shared'
 export function createForest(software: boolean, voiceUrl: string, hunt = new Hunt()) {
   const scene = new T.Scene(),
-    bike = snowBike(),
-    trees: ForestTree[] = []
+    bike = snowBike()
   scene.background = new T.Color(0xd4e1ed)
   scene.fog = new T.FogExp2(0xd4e1ed, 0.033)
   const sun = new T.DirectionalLight(0xffefd7, 1.45)
@@ -44,22 +43,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   snow.rotation.x = -Math.PI / 2
   snow.position.z = forestStartZ / 2
   scene.add(snow)
-  let seed = 127
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-
-  for (let i = 0; i < Math.round((2400 * (212 + forestStartZ)) / 212); i++) {
-    const x = random() * 212 - 106,
-      z = random() * (212 + forestStartZ) - 106
-    if (!clearing(x, z) && Math.abs(x - trail(z)) > 3.1 && x * x + (z - forestStartZ) ** 2 > 25)
-      trees.push({ x, z, size: 0.5 + random() * 0.78 })
-  }
-  for (let i = trees.length - 1; i >= 0; i--)
-    if (
-      atHut(trees[i].x, trees[i].z, 1.5) ||
-      shore(trees[i].x, trees[i].z) ||
-      denDistance(trees[i].x, trees[i].z) < 8
-    )
-      trees.splice(i, 1)
+  const { trees, random } = forestLayout()
   let ground: Ground = () => 0
   let snowfall: ((p: T.Vector3, dt: number) => void) | undefined
   if (!software) {
@@ -102,7 +86,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   const doorX = trail(doorZ),
     cabin = createCabin(scene, doorX, voiceUrl)
   const lightSnow = software ? null : windowPool(scene, doorX - 1.92, doorZ, ground)
-  const range = createRange(scene, doorX - 11, doorZ - 2)
+  const range = createRange(scene, doorX - 11, doorZ - 2, (x, z) => free(x, z, 0.48))
   const hut = new T.Box3(
     new T.Vector3(doorX - 3.5, 0, doorZ - 4.6),
     new T.Vector3(doorX + 2.2, 3, doorZ),
@@ -215,7 +199,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       const x = doorX + 6.6 * Math.cos(a),
         z = doorZ + 6.6 * Math.sin(a)
       if (free(x, z, 0.8) && free(x + 2.7 * Math.cos(a), z + 2.7 * Math.sin(a), 0.8))
-        return range.summon(x, z, a)
+        return network.battle === undefined ? range.summon(x, z, a) : network.summon(x, z, a)
     }
     return false
   }
@@ -231,7 +215,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       } else reply = hunt.ask()
       return
     }
-    if (!den.active && !riding && hunt.inventory === 'call' && callStag()) playCall()
+    if (!den.active && !pack.active && !riding && hunt.inventory === 'call' && callStag())
+      playCall()
   }
   const events = encounters(scene, ground)
   const flask = bike.children.filter((o) => o.name === 'Термос' || o.name === 'Крышка термоса')
@@ -387,7 +372,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   ) {
     const p = camera.position,
       b = bike.position
-    network.update(camera, dt)
+    network.update(camera, dt, inside || pack.rescuing || pack.speaking || den.active)
+    range.observe(network.battle?.stag ?? (network.battle === undefined ? undefined : null))
     elapsed += dt
     sip = Math.max(0, sip - dt)
     cup.visible = sip > 0 && !inside && !plunge && !riding && !den.active && !pack.active
@@ -499,7 +485,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       gameAnimals.update(p, dt, riding, (obj) => prints?.move(obj.id, obj.position, 'paw'))
       camp.update(dt)
       const wasRescuing = pack.rescuing || pack.speaking
-      pack.update(p, dt)
+      pack.update(p, dt, network.battle)
       lightForest(camera)
       cabin.windowLight()
       lightSnow?.()
@@ -680,7 +666,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         stains.hit(stag)
         range.killStag()
         impacts.blood(stag.position.clone().setY(1), direction, true)
-        pack.start()
+        if (network.battle === undefined) pack.start()
         dismount(p, yaw)
       }
     }
@@ -954,7 +940,12 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           ? 'F · Отдать «Талку»'
           : 'F · Спросить Лёху про манок'
       }
-      return !den.active && !riding && hunt.inventory === 'call' && !range.summoned
+      return !den.active &&
+        !riding &&
+        hunt.inventory === 'call' &&
+        !range.summoned &&
+        !network.calling &&
+        !pack.active
         ? 'F · Манок'
         : ''
     },
@@ -1009,11 +1000,17 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       range.drop(p, software ? 0 : edge * (0.23 + 0.085 * ripple) + 0.04)
     },
     fire(camera: T.PerspectiveCamera) {
-      if (!plunge && !inside && !riding)
+      if (!plunge && !inside && !riding) {
+        const ammo = range.ammo
         range.fire(camera, obstructed, (point, direction) => {
           impacts.blood(point, direction, true)
-          pack.start()
+          if (network.battle === undefined) pack.start()
         })
+        if (range.ammo < ammo) {
+          network.shot()
+          range.scare()
+        }
+      }
     },
     get engineSpeed() {
       return riding && !camp.broken && !events.stalled ? speed : null

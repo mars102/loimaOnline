@@ -1,3 +1,4 @@
+import type { Battle } from '../../stores/profile'
 import { wolfCall } from '../../systems/ForestAudio'
 import { howl } from '../../systems/WolfHowl'
 import { createLyokha } from '../../entities/Lyokha'
@@ -191,13 +192,17 @@ export function createPack(
       for (const leg of w.legs) leg.rotation.x *= 1 - t
     }
   }
+  let receivedBites = 0
   function reset() {
+    receivedBites = 0
     audio.stop()
     man.visible = false
     openDoor?.(0)
     for (const w of wolves) {
       w.g.visible = false
       w.g.userData.dead = false
+      w.g.userData.prep = 0
+      w.g.userData.warning = false
       w.g.rotation.set(0, 0, 0, 'YXZ')
       w.fall = -1
       for (const m of w.g.children) m.visible = true
@@ -227,10 +232,76 @@ export function createPack(
       }
     }
   }
-  function update(p: T.Vector3, dt: number) {
+  function rescue() {
+    stage = 'rescue'
+    time = burst = 0
+    frameRescue()
+    man.visible = true
+    flash.visible = false
+    man.rotation.y = 0
+    man.position.set(doorX, 0, doorZ - 0.43)
+  }
+  function follow(battle: Battle | null, dt: number) {
+    if (battle && battle.bites < receivedBites) receivedBites = 0
+    if (!battle?.wave) {
+      if (stage === 'fight' || stage === 'waiting') {
+        stage = 'idle'
+        audio.stop()
+      }
+      for (const w of living()) w.g.visible = false
+      return
+    }
+    if (battle.wave === 4) {
+      if (stage !== 'won') {
+        stage = 'won'
+        time = 0
+        audio.stop()
+      }
+      return
+    }
+    if (stage === 'idle') audio.start()
+    if (battle.wait > 0) {
+      if (stage === 'fight') hp = Math.min(100, hp + 25)
+      stage = 'waiting'
+      time = 3 - battle.wait
+      wave = battle.wave - 1
+      return
+    }
+    stage = 'fight'
+    wave = battle.wave
+    for (const enemy of battle.wolves) {
+      const w = wolves[enemy.index]
+      if (!w || w.g.userData.dead) continue
+      const { g, legs } = w
+      const blend = g.visible ? 1 - Math.exp(-dt * 12) : 1
+      g.visible = true
+      g.position.x += (enemy.x - g.position.x) * blend
+      g.position.z += (enemy.z - g.position.z) * blend
+      const turn = enemy.yaw - g.rotation.y
+      g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend
+      const poised = enemy.mode === 'windup'
+      const stride = poised || enemy.mode === 'watch' ? 0 : Math.sin(time * 13 + enemy.index)
+      g.position.y =
+        ground(g.position.x, g.position.z) + (poised ? 0.04 : 0.14) + Math.abs(stride) * 0.115
+      g.rotation.x = poised ? 0.19 : enemy.mode === 'recover' ? -0.1 : 0
+      g.userData.warning = poised && enemy.attacking
+      legs.forEach((leg, i) => (leg.rotation.x = stride * (i === 0 || i === 3 ? 0.58 : -0.58)))
+    }
+    if (battle.bites > receivedBites) {
+      hp -= 20 * (battle.bites - receivedBites)
+      if (hp <= 0) rescue()
+    }
+    receivedBites = battle.bites
+  }
+  function update(p: T.Vector3, dt: number, battle?: Battle | null) {
     time += dt
     falls(dt)
     if (stage === 'waiting' || stage === 'fight') audio.tick()
+    if (battle !== undefined && stage === 'saved' && time >= 4.7) stage = 'idle'
+    if (battle !== undefined && stage !== 'rescue' && stage !== 'saved') {
+      follow(battle, dt)
+      return
+    }
     if (stage === 'waiting' && time > 3) spawn(p)
     if (stage === 'fight') {
       bite -= dt
@@ -248,15 +319,18 @@ export function createPack(
           dz = p.z - pos.z,
           d = Math.hypot(dx, dz)
         const angle = Math.atan2(dx, dz)
-        g.rotation.y = angle
+        const flank = d > 4.5 ? ((wolves.findIndex((w) => w.g === g) % 3) - 1) * 0.52 : 0
+        g.rotation.y = angle + flank
         const stride = Math.sin(time * 13 + g.id)
         legs.forEach((leg, i) => (leg.rotation.x = stride * (i === 0 || i === 3 ? 0.58 : -0.58)))
         pos.y = 0.14 + Math.abs(stride) * 0.115
         if (d > 1.82) {
+          g.userData.warning = false
+          g.userData.prep = 0
           for (const turn of [0, 0.5, -0.5, 1, -1, 1.55, -1.55]) {
             const step = Math.min(d - 1.79, dt * (1.55 + wave * 0.34))
-            const x = pos.x + Math.sin(angle + turn) * step,
-              z = pos.z + Math.cos(angle + turn) * step
+            const x = pos.x + Math.sin(angle + flank + turn) * step,
+              z = pos.z + Math.cos(angle + flank + turn) * step
             if (
               pack.some(
                 (other) =>
@@ -272,17 +346,21 @@ export function createPack(
             break
           }
         } else if (bite <= 0) {
+          g.userData.prep = (g.userData.prep ?? 0) + dt
+          g.userData.warning = true
+          if (g.userData.prep < 0.42) {
+            pos.y = 0.04
+            continue
+          }
+          for (const other of pack) {
+            other.g.userData.prep = 0
+            other.g.userData.warning = false
+          }
           pos.y += 0.21
           hp -= 20
           bite = 1.15
           if (hp <= 0) {
-            stage = 'rescue'
-            time = burst = 0
-            frameRescue()
-            man.visible = true
-            flash.visible = false
-            man.rotation.y = 0
-            man.position.set(doorX, 0, doorZ - 0.43)
+            rescue()
             break
           }
         }
@@ -407,6 +485,8 @@ export function createPack(
       if (stage === 'waiting')
         return 'Волна ' + (wave + 1) + ' / 3 через ' + Math.ceil(3 - time) + ' с · ♥ ' + hp
       if (stage !== 'fight') return ''
+      if (living().some((w) => w.g.userData.warning))
+        return 'Волк готовится к прыжку · Отступи! · ♥ ' + hp
       const pack = living().sort(
         (a, b) => a.g.position.distanceToSquared(p) - b.g.position.distanceToSquared(p),
       )

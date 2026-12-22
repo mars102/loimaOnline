@@ -244,7 +244,22 @@ export async function enterRoom(input: { room: string } | { name: string; privat
 
 export type AnimalPoint = { id: string; x: number; z: number }
 export type Pose = AnimalPoint & { yaw: number; y: number }
+export type StagPose = {
+  x: number
+  z: number
+  yaw: number
+  visible: boolean
+  mode: 'walk' | 'alert' | 'graze' | 'flee'
+}
+export type Battle = {
+  stag: StagPose | null
+  wave: number
+  wait: number
+  bites: number
+  wolves: { index: number; x: number; z: number; yaw: number; mode: string; attacking: boolean }[]
+}
 export type ForestSnapshot = {
+  battle: Battle | null
   epoch: string
   revision: number
   kills: (AnimalPoint & { taken: number })[]
@@ -252,6 +267,9 @@ export type ForestSnapshot = {
   players: Neighbor[]
 }
 export function forestSync(input: {
+  call?: { x: number; z: number; bearing: number }
+  shot: boolean
+  sheltered: boolean
   epoch: string
   x: number
   z: number

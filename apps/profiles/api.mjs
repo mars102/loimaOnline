@@ -1,3 +1,4 @@
+import { encounter } from './encounter.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
@@ -386,6 +387,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
           ).run(now - 1800000)
           db.prepare('DELETE FROM hunts WHERE updated<?').run(now - 1800000)
           room.kills = undefined
+          room.encounter = undefined
           room.live = new Map()
         }
         if (expired || now - previous.updated > 10000)
@@ -395,7 +397,20 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         const until = now + 3200
         const member = nearby.get(player)
         member.until = until
-        member.forest = { x, z, yaw, id, name, until, epoch }
+        const previousHunter = visit?.forest?.epoch === epoch ? visit.forest : undefined
+        member.forest = {
+          x,
+          z,
+          yaw,
+          id,
+          name,
+          until,
+          epoch,
+          sheltered: input.sheltered === true,
+          shot: previousHunter?.shot ?? 0,
+          bites: previousHunter?.bites ?? 0,
+          safe: previousHunter?.safe ?? 0,
+        }
         const validAnimal = (a) => {
           if (
             !a ||
@@ -468,10 +483,15 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
               Math.hypot(p.forest.x - x, p.forest.z - z) < 36,
           )
           .map(({ forest: { x, z, yaw, name, id } }) => ({ x, z, yaw, name, id }))
+        const hunters = [...nearby.values()]
+          .filter((p) => p.forest?.epoch === epoch)
+          .map((p) => p.forest)
+        const battle = encounter(room, hunters, member.forest, input, kills, now)
         // Kills are append-only for the epoch and each can be claimed once.
         const revision = kills.reduce((n, k) => n + 1 + k.taken, 0)
         return send(200, {
           epoch,
+          battle,
           revision,
           kills: input.revision === revision && input.epoch === epoch ? [] : kills,
           poses,

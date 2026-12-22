@@ -53,12 +53,16 @@ export function forestNetwork(
     last = -Infinity,
     busy = false,
     picking = false
+  let call: { x: number; z: number; bearing: number } | undefined,
+    shot = false
   let snapshot: ForestSnapshot | undefined
   const kills = new Map<string, ForestSnapshot['kills'][number]>()
   const poses = new Map<string, Pose>()
   function reset(online: boolean) {
     retry = 0
     active = online
+    call = undefined
+    shot = false
     version++
     last = -Infinity
     epoch = ''
@@ -70,7 +74,7 @@ export function forestNetwork(
     poses.clear()
     for (const o of ids.keys()) delete o.userData.taken
   }
-  function update(camera: T.PerspectiveCamera, dt: number) {
+  function update(camera: T.PerspectiveCamera, dt: number, sheltered: boolean) {
     if (!active || document.hidden) return
     const p = camera.position
     const now = performance.now()
@@ -122,7 +126,13 @@ export function forestNetwork(
     busy = true
     last = now
     const generation = version
+    const sentCall = call
+    const sentShot = shot
+    shot = false
     void forestSync({
+      call,
+      shot: sentShot,
+      sheltered,
       epoch,
       revision: snapshot?.revision ?? -1,
       x: p.x,
@@ -136,6 +146,7 @@ export function forestNetwork(
         received = performance.now()
         retry = 0
         snapshot = data
+        if (call === sentCall) call = undefined
         epoch = data.epoch
         for (const hit of data.kills) kills.set(hit.id, hit)
         poses.clear()
@@ -190,5 +201,25 @@ export function forestNetwork(
       })
     return true
   }
-  return { reset, update, collect }
+  return {
+    reset,
+    update,
+    collect,
+    get battle() {
+      return active ? (snapshot?.battle ?? null) : undefined
+    },
+    get calling() {
+      return !!call
+    },
+    summon(x: number, z: number, bearing: number) {
+      if (call || snapshot?.battle?.stag || kills.has('Forest stag:0')) return false
+      call = { x, z, bearing }
+      last = -Infinity
+      return true
+    },
+    shot() {
+      shot = true
+      last = -Infinity
+    },
+  }
 }

@@ -73,7 +73,12 @@ function sound() {
   return { play, click }
 }
 
-export function createRange(scene: T.Scene, x: number, z: number) {
+export function createRange(
+  scene: T.Scene,
+  x: number,
+  z: number,
+  clear?: (x: number, z: number) => boolean,
+) {
   const clearing = new T.Group()
   clearing.name = 'Тир'
   clearing.position.set(x, 0, z)
@@ -286,7 +291,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
     cooldown = Math.max(0, cooldown - dt)
     notice = Math.max(0, notice - dt)
     if (refresh > 0 && (refresh -= dt) <= 0) restock()
-    deer.update(dt)
+    deer.update(dt, camera.position, clear)
     if (mode === 'hands') gun.update(camera, dt)
     for (const can of cans) {
       if (can.age < 0 || !can.group.visible) continue
@@ -314,6 +319,8 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       if (mode === 'hands') gun.reload()
     },
     aim: gun.aim,
+    observe: deer.observe,
+    scare: deer.scare,
     fallen: deer.fall,
     summon: deer.summon,
     get stag() {

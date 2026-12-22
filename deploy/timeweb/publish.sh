@@ -40,8 +40,8 @@ for file in compose.yaml setup.sh loima.http loima.https; do
       -e "s|__ACME_VOLUME__|$acme|g" -e "s|__DOMAIN__|$domain|g" \
       "deploy/timeweb/$file" > "$rendered/$file"
 done
-cp apps/profiles/api.mjs deploy/timeweb/game.conf "$rendered/"
-COPYFILE_DISABLE=1 tar --format=ustar -czf "$archive" -C "$rendered" api.mjs game.conf compose.yaml setup.sh loima.http loima.https -C "$PWD/apps/client" dist
+cp apps/profiles/api.mjs apps/profiles/encounter.mjs packages/shared/src/index.ts deploy/timeweb/game.conf "$rendered/"
+COPYFILE_DISABLE=1 tar --format=ustar -czf "$archive" -C "$rendered" api.mjs encounter.mjs index.ts game.conf compose.yaml setup.sh loima.http loima.https -C "$PWD/apps/client" dist
 tar -tzf "$archive" >/dev/null
 echo "Сборка готова $archive"
 if [[ ${1:-} == build ]]; then exit 0; fi

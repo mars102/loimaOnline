@@ -1,3 +1,4 @@
+import type { StagPose } from '../stores/profile'
 import * as T from 'three'
 
 export function createStag(scene: T.Scene) {
@@ -84,7 +85,36 @@ export function createStag(scene: T.Scene) {
     centerZ = 0
   let time = 0,
     fall = -1
-  function update(dt: number) {
+  let remote: StagPose | null | undefined
+  let alarm = 0,
+    noise = false
+  function pose(dt: number, pace: number, headAngle: number) {
+    const stride = Math.sin(time * (pace > 1 ? 12 : 5.4))
+    body.position.y = 1.25 + 0.03 * Math.abs(stride) * pace
+    head.rotation.z = T.MathUtils.damp(head.rotation.z, headAngle, 6, dt)
+    head.rotation.y = 0.17 * Math.sin(time * 2.7)
+    legs.forEach((leg, i) => (leg.rotation.z = stride * (i === 0 || i === 3 ? 0.28 : -0.28) * pace))
+  }
+  function update(dt: number, player: T.Vector3, clear?: (x: number, z: number) => boolean) {
+    if (remote !== undefined && fall < 0) {
+      if (!remote?.visible) {
+        root.visible = false
+        return
+      }
+      const blend = root.visible ? 1 - Math.exp(-dt * 12) : 1
+      root.visible = true
+      root.position.x += (remote.x - root.position.x) * blend
+      root.position.z += (remote.z - root.position.z) * blend
+      const turn = remote.yaw - Math.PI / 2 - root.rotation.y
+      root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend
+      time += dt
+      pose(
+        dt,
+        remote.mode === 'flee' ? 1.5 : remote.mode === 'walk' ? 1 : 0,
+        remote.mode === 'graze' ? -0.68 : remote.mode === 'walk' ? -0.1 : 0.24,
+      )
+      return
+    }
     if (!root.visible) {
       if (delay <= 0) return
       delay -= dt
@@ -99,18 +129,39 @@ export function createStag(scene: T.Scene) {
       return
     }
     time += dt
-    const step = Math.sin(time * 4.6)
-    const distance = 2.7 * (1 - T.MathUtils.smoothstep(time, 0, 4))
-    const across = 1.2 * Math.sin(time * 0.6)
-    const x = centerX + distance * Math.cos(angle) - across * Math.sin(angle)
-    const z = centerZ + distance * Math.sin(angle) + across * Math.cos(angle)
-    root.rotation.y = Math.atan2(root.position.z - z, x - root.position.x)
-    root.position.set(x, 0, z)
-    body.position.y = 1.25 + 0.018 * Math.abs(step)
-    head.rotation.z = -0.11 + 0.13 * Math.cos(time * 1.7)
-    legs.forEach((leg, i) => (leg.rotation.z = step * (i === 0 || i === 3 ? 0.24 : -0.24)))
+    const near = root.position.distanceTo(player)
+    if (time > 1.5 && (near < 3.6 || (noise && near < 25)) && alarm <= 0) {
+      alarm = 3.6
+      angle = Math.atan2(root.position.z - player.z, root.position.x - player.x)
+    }
+    noise = false
+    alarm = Math.max(0, alarm - dt)
+    const flee = alarm > 2,
+      alert = alarm > 0 || near < 5
+    const grazing = !alert && time % 12 > 8
+    const across = 1.7 * Math.sin(time * 0.6)
+    const x = centerX - across * Math.sin(angle),
+      z = centerZ + across * Math.cos(angle)
+    const dx = x - root.position.x,
+      dz = z - root.position.z
+    const direction = flee ? angle : Math.atan2(dz, dx)
+    const step = flee ? dt * 4.4 : alert || grazing ? 0 : Math.min(dt * 1.35, Math.hypot(dx, dz))
+    if (step > 0)
+      for (const turn of [0, 0.5, -0.5, 1, -1, 1.52, -1.52]) {
+        const next = direction + turn
+        const nx = root.position.x + step * Math.cos(next),
+          nz = root.position.z + step * Math.sin(next)
+        if (clear && !clear(nx, nz)) continue
+        root.rotation.y = -next
+        root.position.set(nx, 0, nz)
+        break
+      }
+    pose(dt, flee ? 1.5 : step ? 1 : 0, grazing ? -0.68 : alert ? 0.24 : -0.1)
   }
   function reset() {
+    remote = undefined
+    alarm = 0
+    noise = false
     time = 0
     root.userData.dead = false
     fall = -1
@@ -123,16 +174,23 @@ export function createStag(scene: T.Scene) {
     root,
     update,
     reset,
+    observe(value: StagPose | null | undefined) {
+      remote = value
+    },
+    scare() {
+      if (root.visible) noise = true
+    },
     summon(x: number, z: number, bearing: number) {
       if (root.userData.dead || delay > 0 || root.visible) return false
       centerX = x
       centerZ = z
       angle = bearing
+      root.position.set(x + 2.7 * Math.cos(angle), 0, z + 2.7 * Math.sin(angle))
       delay = 1.35
       return true
     },
     get summoned() {
-      return delay > 0 || root.visible
+      return delay > 0 || root.visible || !!remote || root.userData.dead === true
     },
     get alive() {
       return root.visible && fall < 0

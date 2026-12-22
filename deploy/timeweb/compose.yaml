@@ -13,6 +13,8 @@ services:
       LOIMA_DB: /data/players.sqlite
     volumes:
       - ./api.mjs:/app/api.mjs:ro
+      - ./encounter.mjs:/app/encounter.mjs:ro
+      - ./index.ts:/packages/shared/src/index.ts:ro
       - profile-data:/data
     networks: [default]
   game:
