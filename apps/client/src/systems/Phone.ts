@@ -1,3 +1,4 @@
+import { playChime } from './Ringtone'
 import { outdoorAudio } from './MovementAudio'
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { phoneRequest } from '../stores/profile'
@@ -8,6 +9,9 @@ type Call = {
   peer: string
   name: string
   outgoing: boolean
+  loud: boolean
+  peerLoud: boolean
+  broadcast?: string
   accepted: boolean
   sdp?: string
 }
@@ -55,7 +59,9 @@ export function usePhone() {
     deadline = 0,
     hide = 0,
     dismiss = 0
+  const localMic = ref<MediaStream>()
   function release() {
+    localMic.value = undefined
     pc?.close()
     pc = undefined
     stream?.getTracks().forEach((t) => t.stop())
@@ -78,23 +84,7 @@ export function usePhone() {
     if (voice) navigator.vibrate?.([260, 120, 260])
     const sound = outdoorAudio()
     if (!sound || sound.state !== 'running') return
-    const notes = voice ? [659, 880, 988, 880, 659, 880] : [660, 880]
-    notes.forEach((hz, i) => {
-      const osc = sound.createOscillator(),
-        gain = sound.createGain()
-      const t = sound.currentTime + i * 0.16
-      osc.frequency.value = hz
-      gain.gain.setValueAtTime(0.001, t)
-      gain.gain.exponentialRampToValueAtTime(voice ? 0.145 : 0.055, t + 0.016)
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.155)
-      osc.connect(gain).connect(sound.destination)
-      if (voice) {
-        tones.add(osc)
-        osc.onended = () => tones.delete(osc)
-      }
-      osc.start(t)
-      osc.stop(t + 0.16)
-    })
+    playChime(sound, sound.destination, voice, voice ? tones : undefined)
   }
   function startRing() {
     silence()
@@ -199,7 +189,10 @@ export function usePhone() {
       }
       peer.onconnectionstatechange = () => {
         if (pc !== peer) return
-        if (peer.connectionState === 'connected') status.value = 'Разговор'
+        if (peer.connectionState === 'connected') {
+          status.value = 'Разговор'
+          localMic.value = stream
+        } else localMic.value = undefined
         if (peer.connectionState === 'failed') {
           end()
           error.value = 'Нет голосовой связи. Попробуй написать.'
@@ -277,6 +270,12 @@ export function usePhone() {
   })
   return {
     book,
+    localMic,
+    toggleSpeaker() {
+      const c = call.value
+      if (c)
+        void send({ op: 'speaker', call: c.id, enabled: c.loud ? 'no' : 'yes' }).catch(() => {})
+    },
     call,
     contact,
     history,

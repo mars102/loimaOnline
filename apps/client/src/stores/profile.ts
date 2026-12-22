@@ -1,3 +1,4 @@
+import { voicePacket, type VoiceFrame } from '../systems/Proximity'
 import { reactive } from 'vue'
 type Data = { trip: Record<string, unknown> | null; stag: boolean }
 type Player = {
@@ -227,11 +228,27 @@ export async function vkDisplayName() {
     throw new Error('VK')
   return [user.first_name, user.last_name].filter(Boolean).join(' ').trim()
 }
-export type Neighbor = { id: string; name: string; x: number; z: number; yaw: number }
+export type Neighbor = {
+  ringing?: boolean
+  id: string
+  name: string
+  x: number
+  z: number
+  yaw: number
+}
 export function nearby(
   position: { x: number; z: number; yaw: number } | { leave: true } | { away: true },
 ) {
-  return request<Neighbor[]>('nearby', { ...position, room: profile.room })
+  const voice = 'x' in position ? voicePacket('village') : undefined
+  return request<Neighbor[] | { players: Neighbor[]; voice: VoiceFrame[] }>('nearby', {
+    ...position,
+    room: profile.room,
+    voice: voice?.payload,
+  }).then((data) => {
+    if (Array.isArray(data)) return data
+    voice?.receive(data.voice)
+    return data.players
+  })
 }
 
 export type Room = { id: string; name: string; private: boolean; online: number; capacity: number }
@@ -305,7 +322,15 @@ export function forestSync(input: {
   dead: AnimalPoint[]
   live: Pose[]
 }) {
-  return request<ForestSnapshot>('forest', { ...input, room: profile.room })
+  const voice = voicePacket('forest')
+  return request<ForestSnapshot & { voice?: VoiceFrame[] }>('forest', {
+    ...input,
+    room: profile.room,
+    voice: voice?.payload,
+  }).then((data) => {
+    voice?.receive(data.voice ?? [])
+    return data
+  })
 }
 export async function harvest(epoch: string, animal: string, credit: (pelt: boolean) => void) {
   if (!current || conflict) throw new Error('conflict')

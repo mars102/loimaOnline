@@ -1,3 +1,4 @@
+import { localRingtone } from '../systems/Ringtone'
 import { spatialSound } from '../systems/MovementAudio'
 import * as T from 'three'
 import { nearby, profile, type RigState, type Neighbor } from '../stores/profile'
@@ -92,11 +93,17 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
   const group = new T.Group()
   scene.add(group)
   const pool: ReturnType<typeof avatar>[] = []
+  const rings = new Map<string, NonNullable<ReturnType<typeof localRingtone>>>()
+  function silence() {
+    for (const ring of rings.values()) ring.stop()
+    rings.clear()
+  }
   const strides = new Map<string, number>()
   const visible = new Map<string, ReturnType<typeof avatar>>()
   group.visible = false
   return {
     group,
+    silence,
     draw(
       list: Neighbor[],
       position: T.Vector3,
@@ -104,6 +111,16 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
       yaw: number,
       rig?: { state: RigState; bike: T.Group; sled: T.Group },
     ) {
+      for (const [id, ring] of rings) {
+        if (
+          !list.some(
+            (p) => p.id === id && p.ringing && Math.hypot(p.x - position.x, p.z - position.z) <= 3,
+          )
+        ) {
+          ring.stop()
+          rings.delete(id)
+        }
+      }
       for (const [id, a] of visible)
         if (!list.some((p) => p.id === id)) {
           a.body.visible = false
@@ -113,6 +130,13 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
         }
       group.visible = list.length > 0
       for (const p of list) {
+        if (p.ringing && Math.hypot(p.x - position.x, p.z - position.z) <= 3) {
+          const ring = rings.get(p.id) ?? localRingtone()
+          if (ring) {
+            rings.set(p.id, ring)
+            ring.update(p.x - position.x, p.z - position.z, yaw)
+          }
+        }
         let a = visible.get(p.id)
         if (!a) {
           a = pool.pop() ?? avatar(group, height, p.name.length)

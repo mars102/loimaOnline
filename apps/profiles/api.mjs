@@ -282,6 +282,14 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
       const caller = c.caller === me.id
       if (op === 'end') {
         for (const p of peers) if (p.call === c) p.call = null
+      } else if (op === 'speaker' && c.accepted) {
+        c.speakers ??= new Set()
+        const enabled = input.enabled === 'yes'
+        if (enabled !== c.speakers.has(me.id)) {
+          if (enabled) c.speakers.add(me.id)
+          else c.speakers.delete(me.id)
+          c.broadcast = c.speakers.size ? token() : undefined
+        }
       } else if (op === 'accept' && !caller && !c.accepted) {
         c.accepted = true
         c.until = now + 30000
@@ -318,10 +326,134 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
             name: peer.name,
             outgoing: call.caller === me.id,
             accepted: call.accepted,
+            loud: call.speakers?.has(me.id) ?? false,
+            peerLoud: call.speakers?.has(peer.id) ?? false,
+            broadcast: call.broadcast,
             sdp: call.caller === me.id ? call.answer : call.offer,
           }
         : null,
     })
+  }
+  // Only enqueue audio for listeners who were in range at capture time.
+  // Check again on delivery. No audio goes to SQLite.
+  function voice(member, input, now) {
+    const inbox = member.phone
+    const location = (p) => p.forest ?? p.point
+    const distance = (p, origin = member) => {
+      const a = location(origin),
+        b = location(p)
+      if (
+        !a ||
+        !b ||
+        p.room !== member.room ||
+        p.until <= now ||
+        a.epoch !== b.epoch ||
+        a.sheltered !== b.sheltered ||
+        now - p.positionTime > 1200
+      )
+        return Infinity
+      return Math.hypot(a.x - b.x, a.z - b.z)
+    }
+    const packets = inbox.audio ?? []
+    inbox.audio = []
+    inbox.listening = !!input.voice
+    if (!inbox.listening) return []
+    const broadcast = input.voice.broadcast
+    const shared = (phone, key) => !!key && phone.call?.broadcast === key && phone.call.until > now
+    if (broadcast || inbox.call) {
+      if (!shared(inbox, broadcast)) return []
+    }
+    const partner =
+      broadcast &&
+      [...nearby.values()].find(
+        (p) =>
+          p !== member &&
+          p.room === member.room &&
+          p.phone.call === inbox.call &&
+          p.until > now &&
+          now - p.positionTime < 1200,
+      )
+    if (broadcast && !partner) return []
+    const audio = input.voice.audio
+    if (
+      typeof audio === 'string' &&
+      audio.length <= 2560 &&
+      audio.length % 4 === 0 &&
+      /^[a-zA-Z0-9+/]+={0,2}$/.test(audio)
+    ) {
+      for (const listener of nearby.values()) {
+        if (listener === member || !listener.phone.listening || listener.phone.call) continue
+        // Avoid echo when both loudspeakers are in range.
+        let origin = member
+        if (partner) {
+          const active = inbox.call.speakers
+          const local = active.has(inbox.id) ? distance(listener) : Infinity
+          const remote = active.has(partner.phone.id) ? distance(listener, partner) : Infinity
+          if (local >= 3 && remote >= 3) continue
+          if (remote < 3 && Math.min(2, 3 - local) < 0.35 * Math.min(2, 3 - remote))
+            origin = partner
+        }
+        if (distance(listener, origin) >= (broadcast ? 3 : 18)) continue
+        const queue = (listener.phone.audio ??= [])
+        queue.push({
+          sender: inbox.id,
+          origin: origin.phone.id,
+          broadcast,
+          now,
+          audio,
+          epoch: origin.forest?.epoch,
+          sheltered: origin.forest?.sheltered,
+        })
+        if (queue.length > 24) queue.shift()
+      }
+    }
+    if (inbox.call) return []
+    const out = []
+    for (const packet of packets) {
+      if (
+        now - packet.now > 600 ||
+        packet.epoch !== member.forest?.epoch ||
+        packet.sheltered !== member.forest?.sheltered
+      )
+        continue
+      const sender = [...nearby.values()].find((p) => p.phone.id === packet.sender)
+      if (!sender) continue
+      const origin =
+        packet.origin === packet.sender
+          ? sender
+          : [...nearby.values()].find((p) => p.phone.id === packet.origin)
+      if (!origin) continue
+      if (packet.broadcast) {
+        if (
+          !shared(sender.phone, packet.broadcast) ||
+          origin.phone.call !== sender.phone.call ||
+          !origin.phone.call.speakers.has(origin.phone.id)
+        )
+          continue
+      } else if (sender.phone.call) continue
+      const d = distance(origin)
+      if (d < (packet.broadcast ? 3 : 18))
+        out.push({
+          id: sender.phone.id,
+          name: packet.broadcast ? 'Громкая связь' : sender.phone.name,
+          distance: d,
+          audio: packet.audio,
+          speaker: packet.broadcast
+            ? packet.origin === packet.sender
+              ? 'local'
+              : 'phone'
+            : undefined,
+        })
+    }
+    return out
+  }
+  // Expose only the audible state, never the caller or call signalling.
+  function audiblePhone(listener, other, now) {
+    const c = other.phone.call
+    if (!c || c.accepted || c.caller === other.phone.id || c.until <= now) return
+    const a = listener.forest ?? listener.point,
+      b = other.forest ?? other.point
+    if (a.sheltered === b.sheltered && Math.hypot(a.x - b.x, a.z - b.z) <= 3) return true
   }
   function summary(room) {
     const online = [...nearby.values()].filter((p) => p.room === room.id).length
@@ -342,7 +474,14 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
             sent: 0,
             rang: 0,
           }
-    nearby.set(player, { room: room.id, sid, point, phone, until: now + (point ? 6000 : 30000) })
+    nearby.set(player, {
+      room: room.id,
+      sid,
+      point,
+      phone,
+      positionTime: now,
+      until: now + (point ? 6000 : 30000),
+    })
     return true
   }
   // Presence is transient. Public IDs are random and never expose VK or database IDs.
@@ -755,13 +894,17 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
               p.sid !== sid &&
               Math.hypot(p.forest.x - x, p.forest.z - z) < 36,
           )
-          .map(({ forest: { x, z, yaw, name, id } }) => ({ x, z, yaw, name, id }))
+          .map((other) => {
+            const { x, z, yaw, name, id } = other.forest
+            return { x, z, yaw, name, id, ringing: audiblePhone(member, other, now) }
+          })
         const battle = encounter(room, hunters, member.forest, input, kills, now)
         // Kills are append-only for the epoch and each can be claimed once.
         const revision = kills.reduce((n, k) => n + 1 + k.taken, 0)
         return send(200, {
           epoch,
           vehicle,
+          voice: voice(member, input, now),
           now,
           fires: room.fires,
           reports,
@@ -795,15 +938,14 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         const id = (old?.room === room.id && old.sid === sid ? old.point?.id : null) ?? token()
         const point = { id, name, x, z, yaw }
         if (!enter(room, player, sid, point)) return send(409)
-        return send(
-          200,
-          [...nearby.values()]
-            .filter((p) => p.room === room.id && p.point)
-            .map((p) => p.point)
-            .filter((p) => p.id !== id && Math.hypot(p.x - x, p.z - z) <= 36)
-            .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
-            .slice(0, capacity - 1),
-        )
+        const audio = voice(nearby.get(player), input, now)
+        const players = [...nearby.values()]
+          .filter((p) => p.room === room.id && p.point)
+          .map((p) => ({ ...p.point, ringing: audiblePhone(nearby.get(player), p, now) }))
+          .filter((p) => p.id !== id && Math.hypot(p.x - x, p.z - z) <= 36)
+          .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+          .slice(0, capacity - 1)
+        return send(200, input.voice ? { players, voice: audio } : players)
       }
       if (action === 'save') {
         if (!valid(input.data) || !Number.isSafeInteger(input.rev) || player !== input.id)

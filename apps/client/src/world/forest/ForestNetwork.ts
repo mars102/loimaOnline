@@ -48,7 +48,7 @@ export function forestNetwork(
     ids.set(o, o.name + ':' + n)
     counts.set(o.name, n + 1)
   }
-  const { group: players, draw } = remotePlayers(scene, ground)
+  const { group: players, draw, silence } = remotePlayers(scene, ground)
   const goal = new T.Vector3()
   let expired = false
   let received = 0,
@@ -84,6 +84,7 @@ export function forestNetwork(
     busy = false
     picking = false
     snapshot = undefined
+    silence()
     players.visible = false
     kills.clear()
     poses.clear()

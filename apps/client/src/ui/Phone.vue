@@ -2,11 +2,14 @@
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { profile } from '../stores/profile'
 import { useSession } from '../stores/session'
+import Voice from './Voice.vue'
 import { usePhone, pickupRequest } from '../systems/Phone'
 const emit = defineEmits<{ open: [] }>()
 const session = useSession()
 const {
   book,
+  localMic,
+  toggleSpeaker,
   call,
   contact,
   history,
@@ -91,6 +94,11 @@ onUnmounted(() => globalThis.removeEventListener('keydown', key))
     <kbd>P</kbd>
   </button>
   <Teleport to="body">
+    <Voice
+      :busy="!!call || open"
+      :broadcast="call?.broadcast"
+      :mic="muted ? undefined : localMic"
+    />
     <dialog
       ref="incoming"
       class="ringing"
@@ -178,7 +186,13 @@ onUnmounted(() => globalThis.removeEventListener('keydown', key))
       {{
         call
           ? (call.accepted
-              ? status || 'Соединение…'
+              ? call.loud
+                ? call.peerLoud
+                  ? 'Оба на громкой связи'
+                  : 'Громкая связь · 3 м'
+                : call.peerLoud
+                  ? 'Собеседник на громкой связи'
+                  : status || 'Соединение…'
               : call.outgoing
                 ? 'Вызов'
                 : 'Входящий звонок') +
@@ -203,6 +217,23 @@ onUnmounted(() => globalThis.removeEventListener('keydown', key))
               call.accepted ? status || 'Соединение…' : call.outgoing ? 'Вызов…' : 'Входящий звонок'
             }}</strong
           >
+          <small v-if="call.accepted" class="scope">{{
+            call.peerLoud
+              ? call.loud
+                ? 'Разговор слышен в радиусе 3 м у обоих телефонов.'
+                : 'Собеседник включил динамик. Разговор слышен в радиусе 3 м у него.'
+              : call.loud
+                ? 'Разговор слышен в радиусе 3 м у тебя.'
+                : 'Включи динамик, чтобы разговор слышали в радиусе 3 м у тебя.'
+          }}</small>
+          <button
+            v-if="call.accepted"
+            class="speaker"
+            :aria-pressed="call.loud"
+            @click="toggleSpeaker"
+          >
+            {{ call.loud ? 'Выключить динамик' : 'Громкая связь' }}
+          </button>
           <button v-if="call.accepted" @click="mute">
             {{ muted ? 'Включить микрофон' : 'Выкл. микрофон' }}
           </button>
@@ -268,6 +299,13 @@ onUnmounted(() => globalThis.removeEventListener('keydown', key))
   </Teleport>
 </template>
 <style scoped>
+.scope {
+  flex-basis: 100%;
+}
+.phone .speaker[aria-pressed='true'] {
+  background: #ffd18b;
+  color: #172818;
+}
 .ringing {
   width: min(360px, 92vw);
   max-height: 92dvh;

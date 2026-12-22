@@ -204,3 +204,119 @@ test('forest resets after the last departure and phones stay scoped to the room'
     server.close()
   }
 })
+
+test('voice requires proximity in the same room and location at both ends', async () => {
+  const server = createServer(profiles(':memory:'))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    async function client(name) {
+      let cookie = ''
+      const post = (route, input = {}) =>
+        globalThis.fetch('http://127.0.0.1:' + server.address().port + '/api/' + route, {
+          method: 'POST',
+          headers: { 'X-Loima': '1', 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify(input),
+        })
+      const res = await post('register', { name, data: { trip: null, stag: false } })
+      cookie = res.headers.get('set-cookie').split(';')[0]
+      return post
+    }
+    const a = await client('Первый'),
+      b = await client('Второй')
+
+    const c = await client('Сосед')
+    const area = { room: 'village', x: 0, z: 0, yaw: 0 }
+    const pollRing = async (user, route = 'nearby', params = {}) =>
+      (await user(route, { ...area, ...params })).json()
+    await pollRing(a)
+    await pollRing(b)
+    const to = (await pollRing(a, 'phone')).people[0].id
+    const ring = () => pollRing(a, 'phone', { op: 'ring', to })
+    const { call } = await ring()
+    const listeners = await pollRing(c, 'nearby', { x: 3 })
+    expect(listeners.filter((p) => p.ringing).map((p) => p.name)).toEqual(['Второй'])
+    expect((await pollRing(c, 'nearby', { x: 3.1 })).some((p) => p.ringing)).toBe(false)
+    await pollRing(b, 'forest')
+    expect((await pollRing(c)).some((p) => p.ringing)).toBe(false)
+    expect((await pollRing(c, 'forest', { x: 1 })).players[0].ringing).toBe(true)
+    expect((await pollRing(c, 'forest', { sheltered: true })).players[0].ringing).toBeUndefined()
+    await pollRing(b, 'phone', { op: 'accept', call: call.id })
+    expect((await pollRing(c, 'forest')).players[0].ringing).toBeUndefined()
+    const speaker = (user, enabled = 'yes') =>
+      pollRing(user, 'phone', { op: 'speaker', call: call.id, enabled })
+    const listen = async (x) => (await pollRing(c, 'forest', { x, voice: {} })).voice
+    const talk = (user, broadcast) =>
+      pollRing(user, user === a ? 'nearby' : 'forest', { voice: { audio: 'gICA', broadcast } })
+    await listen(1)
+    expect((await pollRing(a, 'phone')).call.broadcast).toBeUndefined()
+    const first = (await speaker(a)).call
+    expect(first.broadcast).toBeTruthy()
+    expect((await pollRing(b, 'phone')).call).toMatchObject({ loud: false, peerLoud: true })
+    await talk(a, first.broadcast)
+    await talk(b, first.broadcast)
+    await talk(a, undefined)
+    expect(await listen(1)).toEqual([])
+    const both = (await speaker(b)).call
+    expect(both).toMatchObject({ loud: true, peerLoud: true })
+    const key = (await speaker(a, 'no')).call.broadcast
+    expect(key).toBeTruthy()
+    await talk(a, key)
+    await talk(b, key)
+    expect(await listen(1)).toMatchObject([
+      { speaker: 'phone', distance: 1 },
+      { speaker: 'local', distance: 1 },
+    ])
+    await talk(a, key)
+    expect(await listen(3.1)).toEqual([])
+    await listen(1)
+    await talk(a, key)
+    await speaker(b, 'no')
+    expect(await listen(1)).toEqual([])
+    await talk(a, key)
+    expect(await listen(1)).toEqual([])
+    await pollRing(b, 'phone', { op: 'end', call: call.id })
+    const audio = 'gICBgA=='
+    async function poll(
+      client,
+      x,
+      send = false,
+      route = 'nearby',
+      room = 'village',
+      sheltered = false,
+    ) {
+      const response = await client(route, {
+        x,
+        z: 0,
+        yaw: 0,
+        room,
+        sheltered,
+        voice: send ? { audio } : {},
+      })
+      expect(response.status).toBe(200)
+      return (await response.json()).voice
+    }
+    await poll(b, 17)
+    await poll(a, 0, true)
+    expect(await poll(b, 17)).toMatchObject([{ name: 'Первый', distance: 17, audio }])
+    expect(await poll(b, 17)).toEqual([])
+    await poll(a, 0, true)
+    expect(await poll(b, 18)).toEqual([])
+    await poll(a, 0, true)
+    expect(await poll(b, 1)).toEqual([])
+    await poll(a, 0, true)
+    expect(await poll(b, 1, false, 'forest')).toEqual([])
+    await poll(a, 0, true)
+    expect(await poll(b, 1, false, 'forest')).toEqual([])
+    await poll(a, 0, true, 'forest')
+    expect(await poll(b, 1, false, 'forest')).toHaveLength(1)
+    await poll(a, 0, true, 'forest')
+    expect(await poll(b, 1, false, 'forest', 'village', true)).toEqual([])
+    const room = await (await b('createRoom', { private: true, name: 'Тихий' })).json()
+    await poll(b, 0, false, 'nearby', room.id)
+    await poll(a, 0, true)
+    expect(await poll(b, 0, false, 'nearby', room.id)).toEqual([])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
