@@ -268,6 +268,7 @@ function updateForest(f: number, r: number, dt: number) {
       keys.has('ShiftRight') ||
       Math.hypot(motion.forward, motion.right) > 0.9,
   )
+  Object.assign(session, forest.options(camera.position))
   session.riding = !!forest.mount
   if (!session.riding && session.thirdPerson) {
     session.thirdPerson = false
@@ -373,6 +374,12 @@ export function backpack(
     drag = null
     document.exitPointerLock?.()
   }
+}
+export function tow(board: boolean) {
+  if (!active || !inForest) return
+  forest.tow(camera.position, board)
+  updateForest(0, 0, 0)
+  redraw = true
 }
 export function interact() {
   if (!active || !inForest) return
@@ -561,6 +568,10 @@ document.addEventListener('keydown', (e) => {
     active = true
     if (e.code === 'KeyV' && !e.repeat) toggleCamera()
     if (e.code === 'KeyL' && !e.repeat) session.torch = !session.torch
+    if (inForest && (e.code === 'KeyT' || e.code === 'KeyX')) {
+      if (!e.repeat) tow(e.code === 'KeyX')
+      return
+    }
     if (e.code === 'KeyF') {
       if (!e.repeat) huntAction()
       return

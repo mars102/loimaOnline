@@ -50,6 +50,8 @@ export const useSession = defineStore('session', {
     celebrating: false,
     achievement: false,
     near: false,
+    hitch: '',
+    canSit: false,
     action: '',
     hint: '',
   }),

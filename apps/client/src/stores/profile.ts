@@ -258,7 +258,20 @@ export type Battle = {
   bites: number
   wolves: { index: number; x: number; z: number; yaw: number; mode: string; attacking: boolean }[]
 }
+export type VehicleCommand = 'drive' | 'sit' | 'attach' | 'detach' | 'leave'
+export type RigPose = { x: number; z: number; yaw: number; speed: number }
+export type RigState = RigPose & {
+  sx: number
+  sz: number
+  angle: number
+  attached: boolean
+  driver: string | null
+  passenger: string | null
+  seat: 'drive' | 'sit' | null
+  error: string
+}
 export type ForestSnapshot = {
+  vehicle: RigState
   battle: Battle | null
   epoch: string
   revision: number
@@ -267,6 +280,7 @@ export type ForestSnapshot = {
   players: Neighbor[]
 }
 export function forestSync(input: {
+  vehicle?: RigPose & { command?: VehicleCommand }
   call?: { x: number; z: number; bearing: number }
   shot: boolean
   sheltered: boolean

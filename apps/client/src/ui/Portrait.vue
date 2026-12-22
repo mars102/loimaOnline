@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import * as T from 'three'
-import { winterPerson } from '../entities/WinterPerson'
+import { hiker } from '../entities/Hiker'
 import { profile } from '../stores/profile'
 const canvas = ref<InstanceType<typeof globalThis.HTMLCanvasElement>>()
 let rotate = (delta: number) => {
@@ -35,7 +35,11 @@ onMounted(() => {
   const sun = new T.DirectionalLight(0xffefd7, 2.4)
   sun.position.set(3, 5, 4)
   scene.add(sun, new T.HemisphereLight(0xdcefff, 0x849f95, 2))
-  const { body } = winterPerson(scene, 'Игрок', 0, 0x236670, 0xd18d37)
+  const body = new T.Group()
+  scene.add(body)
+  const person = hiker(body, () => {}, false)
+  person.dress(new Set())
+  person.animate(0, 0, false)
   rotate = (delta) => {
     body.rotation.y += delta
     renderer.render(scene, camera)

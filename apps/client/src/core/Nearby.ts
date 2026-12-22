@@ -1,10 +1,13 @@
 import * as T from 'three'
-import { nearby, profile, type Neighbor } from '../stores/profile'
-import { winterPerson } from '../entities/WinterPerson'
+import { nearby, profile, type RigState, type Neighbor } from '../stores/profile'
+import { hiker } from '../entities/Hiker'
 import { walkingHeight } from '../world/village/terrain'
 
-export function avatar(group: T.Group, height = walkingHeight) {
-  const model = winterPerson(group, 'Сосед', 0, 0x236670, 0xd18d37)
+export function avatar(group: T.Group, height = walkingHeight, variant = 0) {
+  const model = { body: new T.Group() }
+  group.add(model.body)
+  const person = hiker(model.body, () => {}, false, variant)
+  person.dress(new Set())
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 72
@@ -23,7 +26,7 @@ export function avatar(group: T.Group, height = walkingHeight) {
   const goal = new T.Vector3()
   return {
     body: model.body,
-    update(p: Neighbor, dt: number) {
+    update(p: Neighbor, dt: number, seat?: 'drive' | 'sit') {
       if (name !== p.name) {
         name = p.name
         ctx.clearRect(0, 0, 512, 72)
@@ -72,9 +75,14 @@ export function avatar(group: T.Group, height = walkingHeight) {
       model.body.position.lerp(goal, blend)
       const delta = p.yaw + Math.PI - model.body.rotation.y
       model.body.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * blend
-      const swing = age < 360 && velocity.lengthSq() > 0.02 ? Math.sin(now * 0.012) * 0.43 : 0
-      model.legs[0].rotation.x = model.arm.rotation.x = swing
-      model.legs[1].rotation.x = model.left.rotation.x = -swing
+      person.shadow.visible = !seat
+      person.animate(
+        now * 0.012,
+        age < 360 && velocity.lengthSq() > 0.02 ? 1 : 0,
+        velocity.lengthSq() > 16,
+        !!seat,
+        seat === 'sit',
+      )
     },
   }
 }
@@ -87,7 +95,12 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
   group.visible = false
   return {
     group,
-    draw(list: Neighbor[], position: T.Vector3, dt: number) {
+    draw(
+      list: Neighbor[],
+      position: T.Vector3,
+      dt: number,
+      rig?: { state: RigState; bike: T.Group; sled: T.Group },
+    ) {
       for (const [id, a] of visible)
         if (!list.some((p) => p.id === id)) {
           a.body.visible = false
@@ -98,12 +111,23 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
       for (const p of list) {
         let a = visible.get(p.id)
         if (!a) {
-          a = pool.pop() ?? avatar(group, height)
+          a = pool.pop() ?? avatar(group, height, p.name.length)
           a.body.visible = true
           a.body.position.set(p.x, height(p.x, p.z), p.z)
           visible.set(p.id, a)
         }
-        a.update(p, dt)
+        const seat =
+          rig?.state.driver === p.id ? 'drive' : rig?.state.passenger === p.id ? 'sit' : undefined
+        a.update(p, dt, seat)
+        if (rig && seat) {
+          const sit = seat === 'sit',
+            mount = sit ? rig.sled : rig.bike
+          a.body.position
+            .set(0, sit ? -0.28 : 0.01, sit ? 0.13 : -0.245)
+            .applyQuaternion(mount.quaternion)
+            .add(mount.position)
+          a.body.rotation.y = mount.rotation.y + Math.PI
+        }
         const pos = a.body.position
         a.body.visible = Math.hypot(pos.x - position.x, pos.z - position.z) > 0.65
       }

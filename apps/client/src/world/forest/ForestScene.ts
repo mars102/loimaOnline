@@ -1,3 +1,4 @@
+import { makeSled } from '../../entities/Sled'
 import { forestNetwork } from './ForestNetwork'
 import { profile } from '../../stores/profile'
 import { encounters, atHut } from './Encounters'
@@ -35,7 +36,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   const sun = new T.DirectionalLight(0xffefd7, 1.45)
   sun.position.set(-5, 9, -3)
   const sky = new T.HemisphereLight(0xe4efff, 0x9aaabe, 1.65)
-  scene.add(bike, sun, sky)
+  const { root: sled, hitch } = makeSled()
+  scene.add(bike, sled, sun, sky)
   const snow = new T.Mesh(
     new T.PlaneGeometry(260, 260 + forestStartZ),
     new T.MeshStandardMaterial({ color: 0xc2d4eb }),
@@ -204,6 +206,55 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     return false
   }
   let holdingAxe = false
+  let passenger = false,
+    attached = false,
+    lastAngle = 0
+  function placeSled() {
+    hitch.visible = attached
+    if (attached) {
+      sled.position.set(0, 0, 2.65).applyQuaternion(bike.quaternion).add(bike.position)
+      sled.rotation.y = bike.rotation.y
+    }
+    sled.position.y = ground(sled.position.x, sled.position.z)
+  }
+  function options(p: T.Vector3) {
+    const v = network.vehicle
+    const close =
+      !passenger &&
+      !riding &&
+      !inside &&
+      !pack.active &&
+      !den.active &&
+      !camp.broken &&
+      !network.pending &&
+      (!network.online || !!v) &&
+      Math.abs(v?.speed ?? speed) < 0.7 &&
+      !v?.passenger &&
+      Math.hypot(p.x - sled.position.x, p.z - sled.position.z) < 2.9
+    return {
+      canSit: close && attached,
+      hitch:
+        close &&
+        bike.position.distanceTo(sled.position) < 4 &&
+        Math.hypot(p.x - bike.position.x, p.z - bike.position.z) < 3.6
+          ? attached
+            ? 'Отцепить сани'
+            : 'Прицепить сани'
+          : '',
+    }
+  }
+  function tow(p: T.Vector3, board: boolean) {
+    const o = options(p)
+    if (board ? !o.canSit : !o.hitch) return
+    if (network.online) network.command(board ? 'sit' : attached ? 'detach' : 'attach')
+    else if (board) {
+      passenger = true
+      lastAngle = sled.rotation.y
+    } else {
+      attached = !attached
+      placeSled()
+    }
+  }
   let riding = false,
     speed = 0,
     inside = false
@@ -344,7 +395,15 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     speed = 0
     bike.position.set(0, 0, forestStartZ)
     bike.rotation.y = 0
+    passenger = attached = false
+    sled.position.set(0, 0, forestStartZ + 2.65)
+    sled.rotation.y = lastAngle = 0
+    placeSled()
     camera.position.set(1.35, 1.69, forestStartZ + 2.35)
+  }
+  function stopDriving() {
+    if (riding && network.online) network.command('leave')
+    riding = false
   }
   function dismount(p: T.Vector3, yaw: number) {
     const b = bike.position
@@ -354,7 +413,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         z = b.z - 1.95 * Math.sin(angle)
       if (!free(x, z, 0.44)) continue
       p.set(x, 1.69, z)
-      riding = false
+      stopDriving()
       speed = 0
       return true
     }
@@ -372,7 +431,87 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   ) {
     const p = camera.position,
       b = bike.position
-    network.update(camera, dt, inside || pack.rescuing || pack.speaking || den.active)
+    network.update(
+      camera,
+      dt,
+      inside || pack.rescuing || pack.speaking || den.active,
+      bike,
+      sled,
+      speed,
+    )
+    const v = network.vehicle
+    if (network.online) {
+      if (v) {
+        attached = v.attached
+        if (v.seat !== 'drive' || !riding || Math.hypot(b.x - v.x, b.z - v.z) > 5) {
+          const blend =
+            (!riding && v.seat === 'drive') || Math.hypot(b.x - v.x, b.z - v.z) > 5
+              ? 1
+              : 1 - Math.exp(-16 * dt)
+          b.x += (v.x - b.x) * blend
+          b.z += (v.z - b.z) * blend
+          const turn = v.yaw - bike.rotation.y
+          bike.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend
+        }
+        if (!attached) {
+          sled.position.set(v.sx, 0, v.sz)
+          sled.rotation.y = v.angle
+        }
+      }
+      if (riding && v?.seat !== 'drive') {
+        dismount(p, yaw)
+        stopDriving()
+        speed = 0
+      }
+      if (passenger && v?.seat !== 'sit') {
+        passenger = false
+        p.y = 1.69
+      }
+      if (!network.pending && v?.seat && !riding && !passenger) {
+        riding = v.seat === 'drive'
+        passenger = !riding
+        yaw = lastAngle = bike.rotation.y
+        pitch = -0.036
+        action = false
+      }
+    }
+    placeSled()
+    if (passenger || riding) {
+      if (range.mode === 'hands') range.pocket()
+      holdingAxe = false
+    }
+    if (passenger) {
+      cup.visible = false
+      snowfall?.(p, dt)
+      wildlife.update(p, dt)
+      gameAnimals.update(p, dt, true, (obj) => prints?.move(obj.id, obj.position, 'paw'))
+      spray?.update(dt, v?.speed ?? 0)
+      yaw += sled.rotation.y - lastAngle
+      lastAngle = sled.rotation.y
+      p.set(0, 1.3, 0.13).applyQuaternion(sled.quaternion).add(sled.position)
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      if (action && !network.pending) {
+        for (const side of [1, -1]) {
+          const exit = new T.Vector3(side * 1.35, 1.69, 0)
+            .applyQuaternion(sled.quaternion)
+            .add(sled.position)
+          if (!free(exit.x, exit.z, 0.44)) continue
+          if (network.online) network.command('leave')
+          passenger = false
+          p.copy(exit)
+          break
+        }
+      }
+      lightForest(camera)
+      return {
+        yaw,
+        pitch,
+        riding: passenger,
+        near: true,
+        label: 'E · Выйти из саней',
+        hint: 'Пассажир · Осматривайся мышью или свайпом',
+      }
+    }
     range.observe(network.battle?.stag ?? (network.battle === undefined ? undefined : null))
     elapsed += dt
     sip = Math.max(0, sip - dt)
@@ -442,7 +581,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       !bear.blocking() &&
       pack.bearStrike()
     ) {
-      riding = false
+      stopDriving()
       speed = 0
       p.set(doorX, 1.69, doorZ + 3)
       life = new Survival()
@@ -467,7 +606,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       if (riding) b.set(-20, 0, -52)
       waterEntry.copy(p)
       plunge = 1.9
-      riding = false
+      stopDriving()
       speed = 0
       life.soak()
       action = false
@@ -623,18 +762,27 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     } else if (action && !pack.active && !camp.broken && bikeNear) {
       if (range.mode === 'hands') range.pocket()
       holdingAxe = false
-      riding = true
+      if (network.online) {
+        if (!network.pending) network.command('drive')
+      } else riding = true
       yaw = bike.rotation.y
       pitch = -0.036
     }
     if (riding) {
-      yaw -= r * dt * 1.65
+      yaw -= r * dt * (attached ? 1.12 : 1.65)
+      if (attached && !free(b.x + 2.65 * Math.sin(yaw), b.z + 2.65 * Math.cos(yaw), 0.75))
+        yaw = bike.rotation.y
       bike.rotation.y = yaw
       speed = T.MathUtils.damp(speed, f * (f < 0 ? 4 : 12), 3, dt)
       const x = b.x - Math.sin(yaw) * speed * dt,
         z = b.z - Math.cos(yaw) * speed * dt
-      if (free(x, z, 1.84)) b.set(x, 0, z)
+      if (
+        free(x, z, 1.84) &&
+        (!attached || free(x + 2.65 * Math.sin(yaw), z + 2.65 * Math.cos(yaw), 0.75))
+      )
+        b.set(x, 0, z)
       else speed = 0
+      placeSled()
       p.set(b.x - 0.09 * Math.sin(yaw), 1.52, b.z - 0.09 * Math.cos(yaw))
     } else {
       const step = (dt * (run ? 5.4 : 3)) / Math.max(1, Math.hypot(f, r))
@@ -672,7 +820,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
     if (bear.advance(dt, b, riding ? speed : 0, camera, yaw)) {
       stains.hit()
-      riding = false
+      stopDriving()
       speed = 0
       return bear.fall(camera, 0)
     }
@@ -796,11 +944,16 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   }
   return {
     ground,
+    options,
+    tow,
+    get passenger() {
+      return passenger
+    },
     cameraClear(x: number, z: number, distance: number) {
       return free(x, z, 0.38) && !trunkAt(x, z, Math.min(2.5, 0.4 + distance * 0.78))
     },
     get mount() {
-      return riding ? bike : undefined
+      return passenger ? sled : riding ? bike : undefined
     },
     get firstPerson() {
       return (
@@ -834,7 +987,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     drink() {
       if (!life.tea || sip) return
       life.drink()
-      if (!inside && !riding && !den.active && !pack.active) {
+      if (!inside && !passenger && !riding && !den.active && !pack.active) {
         sip = 1.65
         holdingAxe = false
         range.pocket()
@@ -899,6 +1052,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return (
         !bear.falling &&
         !inside &&
+        !passenger &&
         !riding &&
         lakeDistance(camera.position.x, camera.position.z) > 20 &&
         !pack.active &&
@@ -916,13 +1070,14 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         !plunge &&
         !bear.falling &&
         !inside &&
+        !passenger &&
         !riding &&
         !pack.rescuing &&
         !pack.speaking
       )
     },
     equip(slot: 'gun' | 'axe') {
-      if (bear.falling || inside || riding || pack.rescuing) return
+      if (bear.falling || inside || passenger || riding || pack.rescuing) return
       if (slot === 'axe' && camp.axe) {
         if (range.mode === 'hands') range.pocket()
         holdingAxe = !holdingAxe
@@ -941,6 +1096,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           : 'F · Спросить Лёху про манок'
       }
       return !den.active &&
+        !passenger &&
         !riding &&
         hunt.inventory === 'call' &&
         !range.summoned &&
@@ -966,6 +1122,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         !pack.rescuing &&
         !pack.speaking &&
         !inside &&
+        !passenger &&
         !riding &&
         (range.mode === 'pocket' || range.mode === 'hands')
       )
@@ -977,13 +1134,13 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return range.achievement
     },
     pocket() {
-      if (!inside && !riding && !pack.rescuing) {
+      if (!inside && !passenger && !riding && !pack.rescuing) {
         if (holdingAxe) holdingAxe = false
         else range.pocket()
       }
     },
     drop(camera: T.PerspectiveCamera) {
-      if (bear.falling || inside || riding) return
+      if (bear.falling || inside || passenger || riding) return
       const p = camera.position.clone()
       const forward = camera.getWorldDirection(new T.Vector3())
       forward.y = 0
@@ -1000,7 +1157,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       range.drop(p, software ? 0 : edge * (0.23 + 0.085 * ripple) + 0.04)
     },
     fire(camera: T.PerspectiveCamera) {
-      if (!plunge && !inside && !riding) {
+      if (!plunge && !inside && !passenger && !riding) {
         const ammo = range.ammo
         range.fire(camera, obstructed, (point, direction) => {
           impacts.blood(point, direction, true)

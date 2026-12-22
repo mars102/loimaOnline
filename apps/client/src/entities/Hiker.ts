@@ -82,11 +82,11 @@ function part(parent: T.Object3D, x = 0, y = 0, z = 0) {
 const leather = 0x49332b,
   sole = 0x211e21,
   denim = 0x344354,
-  teal = 0x226568,
   ochre = 0xe29a31,
   cream = 0xeed6aa,
   fur = 0x8d5030
-export function hiker(body: T.Group, refresh: () => void) {
+export function hiker(body: T.Group, refresh: () => void, scan = true, variant = 0) {
+  const teal = [0x226568, 0x873944, 0x345079, 0x58613b][variant % 4]
   const shade = document.createElement('canvas')
   shade.width = shade.height = 64
   const ctx = shade.getContext('2d')!
@@ -108,10 +108,17 @@ export function hiker(body: T.Group, refresh: () => void) {
   body.add(shadow)
   const torso = part(body, 0, 0.91)
   const head = part(torso.node, 0, 0.715, 0.025)
+  if (!scan) head.node.scale.setScalar(1.13)
   const fallback = part(head.node)
   fallback.oval(0xd29974, 0, 0.025, 0, 0.085, 0.124, 0.103)
   fallback.oval(0xca8669, 0, 0.016, 0.105, 0.014, 0.026, 0.018)
   for (const s of [-1, 1]) fallback.oval(sole, s * 0.036, 0.039, 0.096, 0.009, 0.005, 0.006)
+  for (const s of [-1, 1]) {
+    fallback.oval(0xc98464, s * 0.082, 0.033, 0, 0.016, 0.029, 0.017)
+    fallback.box(0x51362b, s * 0.035, 0.056, 0.097, 0.038, 0.007, 0.006)
+  }
+  fallback.oval(0x54382c, 0, -0.036, 0.068, 0.071, 0.061, 0.047)
+  fallback.oval(0x321f1d, 0, -0.023, 0.113, 0.025, 0.004, 0.004)
   fallback.finish()
   let requested = false
   function loadFace() {
@@ -207,6 +214,9 @@ export function hiker(body: T.Group, refresh: () => void) {
     ]),
   )
   torso.oval(0x283336, 0, 0.61, 0, 0.146, 0.094, 0.139)
+  torso.oval(0x9f4f24, 0, 0.599, 0.01, 0.154, 0.055, 0.15)
+  torso.oval(ochre, 0, 0.577, 0.01, 0.16, 0.037, 0.155)
+  torso.oval(0xd07428, 0, 0.554, 0.01, 0.158, 0.025, 0.152)
   torso.finish()
   function jacket(isFur: boolean) {
     const item = part(torso.node),
@@ -408,17 +418,17 @@ export function hiker(body: T.Group, refresh: () => void) {
       l.mitten.visible = worn.has('Варежки')
     }
   }
-  function animate(phase: number, motion: number, run: boolean, riding = false) {
-    loadFace()
+  function animate(phase: number, motion: number, run: boolean, riding = false, passenger = false) {
+    if (scan) loadFace()
     if (riding) {
-      torso.node.rotation.set(0.21, 0, 0)
+      torso.node.rotation.set(passenger ? 0.04 : 0.21, 0, 0)
       torso.node.position.y = 0.91
       head.node.rotation.set(-0.16, 0, 0)
       for (const l of limbs) {
-        l.hip.rotation.set(-1.04, 0, l.s * 0.33)
-        l.knee.rotation.x = 1.27
+        l.hip.rotation.set(passenger ? -1.42 : -1.04, 0, l.s * (passenger ? 0.14 : 0.33))
+        l.knee.rotation.x = passenger ? 1.54 : 1.27
         l.boot.rotation.x = -0.23
-        l.shoulder.rotation.x = -1.02
+        l.shoulder.rotation.x = passenger ? -0.42 : -1.02
         l.elbow.rotation.x = -0.66
       }
       return

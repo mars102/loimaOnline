@@ -6,6 +6,7 @@ import {
   harvest,
   type AnimalPoint,
   type ForestSnapshot,
+  type VehicleCommand,
   type Pose,
 } from '../../stores/profile'
 import type { Hunt } from '../../systems/Hunt'
@@ -55,12 +56,14 @@ export function forestNetwork(
     picking = false
   let call: { x: number; z: number; bearing: number } | undefined,
     shot = false
+  let command: VehicleCommand | undefined
   let snapshot: ForestSnapshot | undefined
   const kills = new Map<string, ForestSnapshot['kills'][number]>()
   const poses = new Map<string, Pose>()
   function reset(online: boolean) {
     retry = 0
     active = online
+    command = undefined
     call = undefined
     shot = false
     version++
@@ -74,7 +77,14 @@ export function forestNetwork(
     poses.clear()
     for (const o of ids.keys()) delete o.userData.taken
   }
-  function update(camera: T.PerspectiveCamera, dt: number, sheltered: boolean) {
+  function update(
+    camera: T.PerspectiveCamera,
+    dt: number,
+    sheltered: boolean,
+    bike: T.Group,
+    sled: T.Group,
+    speed: number,
+  ) {
     if (!active || document.hidden) return
     const p = camera.position
     const now = performance.now()
@@ -121,7 +131,7 @@ export function forestNetwork(
       }
     }
     const neighbors = snapshot?.players ?? []
-    draw(neighbors, p, dt)
+    draw(neighbors, p, dt, snapshot?.vehicle ? { state: snapshot.vehicle, bike, sled } : undefined)
     if (!publish) return
     busy = true
     last = now
@@ -129,7 +139,15 @@ export function forestNetwork(
     const sentCall = call
     const sentShot = shot
     shot = false
+    const sent = command
     void forestSync({
+      vehicle: {
+        command: sent,
+        x: bike.position.x,
+        z: bike.position.z,
+        yaw: bike.rotation.y,
+        speed,
+      },
       call,
       shot: sentShot,
       sheltered,
@@ -146,6 +164,8 @@ export function forestNetwork(
         received = performance.now()
         retry = 0
         snapshot = data
+        if (sent === command) command = undefined
+        if (data.vehicle?.error) tell(data.vehicle.error)
         if (call === sentCall) call = undefined
         epoch = data.epoch
         for (const hit of data.kills) kills.set(hit.id, hit)
@@ -204,6 +224,19 @@ export function forestNetwork(
   return {
     reset,
     update,
+    get vehicle() {
+      return snapshot?.vehicle
+    },
+    get online() {
+      return active
+    },
+    get pending() {
+      return !!command
+    },
+    command(value: VehicleCommand) {
+      command = value
+      last = -Infinity
+    },
     collect,
     get battle() {
       return active ? (snapshot?.battle ?? null) : undefined

@@ -60,6 +60,7 @@ defineEmits<{
   aim: [value: boolean]
   hunt: []
   interact: []
+  tow: [board: boolean]
   replay: []
   leave: []
 }>()
@@ -107,6 +108,10 @@ function toggleVisibility() {
     </button>
     <button id="replay" @click="$emit('replay')">Повторить реплику</button>
     <div class="forest-actions">
+      <div v-if="session.hitch || session.canSit" class="tow-actions">
+        <button v-if="session.hitch" @click="$emit('tow', false)">T · {{ session.hitch }}</button>
+        <button v-if="session.canSit" @click="$emit('tow', true)">X · Сесть в сани</button>
+      </div>
       <button id="mount" :hidden="!session.near" @click="$emit('interact')">
         {{ session.action }}
       </button>
@@ -635,6 +640,24 @@ meter {
 @media (max-width: 359px) {
   #reload {
     bottom: calc(172px + env(safe-area-inset-bottom));
+  }
+}
+.tow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+@media (orientation: landscape) and (pointer: coarse),
+  (orientation: landscape) and (max-height: 520px) {
+  .tow-actions {
+    position: fixed;
+    right: var(--r);
+    bottom: calc(var(--b) + 77px);
+    flex-direction: column;
+  }
+  #winter .tow-actions button {
+    position: static;
   }
 }
 </style>

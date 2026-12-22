@@ -123,6 +123,7 @@ onMounted(async () => {
     @weapon="game?.weapon($event)"
     @fire="game?.fire()"
     @interact="game?.interact()"
+    @tow="game?.tow($event)"
     @replay="game?.replay()"
     @leave="game?.leaveForest()"
   />

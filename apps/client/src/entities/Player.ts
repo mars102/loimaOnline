@@ -74,6 +74,7 @@ export function createPlayer(scene: T.Scene, software: boolean, refresh: () => v
     camera: T.PerspectiveCamera,
     forest?: {
       cameraClear: (x: number, z: number, distance: number) => boolean
+      passenger?: boolean
       mount?: T.Object3D
     },
   ) {
@@ -97,8 +98,11 @@ export function createPlayer(scene: T.Scene, software: boolean, refresh: () => v
     follow.fov = camera.fov
     follow.rotation.set(pitch, yaw, 0, 'YXZ')
     follow.position.set(x + dx * length, y - 0.55 - Math.tan(pitch) * length, z + dz * length)
-    avatar.animate(0, 0, false, true)
-    body.position.set(0, 0.01, -0.245).applyQuaternion(mount.quaternion).add(mount.position)
+    avatar.animate(0, 0, false, true, forest.passenger)
+    body.position
+      .set(0, forest.passenger ? -0.28 : 0.01, forest.passenger ? 0.13 : -0.245)
+      .applyQuaternion(mount.quaternion)
+      .add(mount.position)
     if (avatar.shadow) avatar.shadow.visible = false
     body.rotation.y = yaw + Math.PI
     return follow

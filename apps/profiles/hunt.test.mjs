@@ -70,3 +70,51 @@ test('two hunters share deaths, one atomic reward survives retries and room chan
     server.close()
   }
 })
+
+test('only the driver moves the rig and an occupied sled stays attached', async () => {
+  const server = createServer(profiles(':memory:'))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    async function client(name) {
+      let cookie = ''
+      const post = (route, input = {}) =>
+        globalThis.fetch('http://127.0.0.1:' + server.address().port + '/api/' + route, {
+          method: 'POST',
+          headers: { 'X-Loima': '1', 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify(input),
+        })
+      const res = await post('register', { name, data: { trip: null, stag: false } })
+      cookie = res.headers.get('set-cookie').split(';')[0]
+      return post
+    }
+    const a = await client('Первый'),
+      b = await client('Второй')
+
+    const sync = async (post, command, z = 168) =>
+      (
+        await (
+          await post('forest', {
+            room: 'village',
+            x: 0,
+            z: 170,
+            yaw: 0,
+            vehicle: { x: 0, z, yaw: 0, speed: 0, command },
+          })
+        ).json()
+      ).vehicle
+    expect((await sync(b, 'sit')).seat).toBeNull()
+    expect((await sync(a, 'attach')).attached).toBe(true)
+    expect((await sync(a, 'drive')).seat).toBe('drive')
+    expect((await sync(b, 'drive')).seat).toBeNull()
+    expect((await sync(b, 'sit')).seat).toBe('sit')
+    expect((await sync(a, 'detach')).error).toBeTruthy()
+    expect((await sync(b, undefined, 167.5)).z).toBe(168)
+    expect((await sync(a, undefined, 167.5)).sz).toBeCloseTo(170.15)
+    expect((await sync(b, 'leave')).seat).toBeNull()
+    await sync(a, 'leave', 167.5)
+    expect((await sync(b, 'detach')).attached).toBe(false)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

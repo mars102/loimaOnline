@@ -74,6 +74,18 @@ export function winterPerson(
   head.add(0x853c33, 0, -0.067, 0.112, 0.032, 0.006, 0.006)
   head.add(hat, 0, 0.106, -0.013, 0.142, 0.114, 0.151)
   head.add(hat, 0, 0.075, 0, 0.15, 0.043, 0.15)
+  body.add(dark, 0, 1.05, 0.17, 0.009, 0.29, 0.012, 0, true)
+  body.add(cream, 0, 1.29, 0.19, 0.015, 0.029, 0.006, 0, true)
+  body.add(hat, -0.109, 1.26, 0.162, 0.052, 0.19, 0.03, -0.21, true)
+  head.add(cream, 0, 0.082, 0.15, 0.035, 0.02, 0.004, 0, true)
+  for (const side of [-1, 1]) {
+    body.add(dark, 0.143 * side, 0.96, 0.15, 0.012, 0.084, 0.013, -side * 0.41, true)
+    body.add(cream, 0.143 * side, 1.03, 0.161, 0.008, 0.019, 0.005, 0, true)
+    head.add(skin, side * 0.116, -0.014, 0, 0.023, 0.042, 0.024)
+    head.add(0xc87861, side * 0.068, -0.024, 0.103, 0.025, 0.014, 0.006)
+  }
+  arm.add(cream, 0.06, -0.31, 0, 0.086, 0.026, 0.097, 0.12)
+  left.add(cream, -0.06, -0.31, 0, 0.086, 0.026, 0.097, -0.12)
   const legs: T.Group[] = []
   if (i === 2) head.add(hat, 0, 0.222, 0, 0.046, 0.048, 0.045)
   for (const s of [-1, 1]) {

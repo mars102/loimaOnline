@@ -1,3 +1,4 @@
+import { forestStartZ } from '../../packages/shared/src/index.ts'
 import { encounter } from './encounter.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
@@ -90,6 +91,100 @@ export function localProfiles() {
     }
   }
   return profiles()
+}
+
+// Occupants are transient forest session IDs. Only the driver publishes motion.
+function transport(room, hunters, me, input, now) {
+  const v = (room.vehicle ??= {
+    x: 0,
+    z: forestStartZ,
+    yaw: 0,
+    speed: 0,
+    attached: false,
+    sx: 0,
+    sz: forestStartZ + 2.65,
+    angle: 0,
+    driver: null,
+    passenger: null,
+    stamp: now,
+  })
+  const occupant = (id) => hunters.find((h) => h.id === id && h.until > now)
+  if (!occupant(v.driver)) {
+    v.driver = null
+    v.speed = 0
+  }
+  if (!occupant(v.passenger)) v.passenger = null
+  // Return abandoned equipment when a new party reaches the trailhead.
+  if (
+    v.driver ||
+    v.passenger ||
+    hunters.some(
+      (h) => Math.hypot(h.x - v.x, h.z - v.z) < 12 || Math.hypot(h.x - v.sx, h.z - v.sz) < 12,
+    )
+  )
+    v.lastSeen = now
+  else if (now - (v.lastSeen ?? v.stamp) > 45000 && Math.hypot(me.x, me.z - forestStartZ) < 5) {
+    room.vehicle = undefined
+    return transport(room, hunters, me, input, now)
+  }
+  const near = Math.hypot(me.x - v.x, me.z - v.z) < 3.6
+  const nearSled = Math.hypot(me.x - v.sx, me.z - v.sz) < 2.9
+  const moving = Math.abs(v.speed) > 0.7
+  const cmd = input.vehicle?.command
+  if (v.driver === me.id && (!cmd || cmd === 'leave')) {
+    const { x, z, yaw, speed } = input.vehicle ?? {}
+    const delta = Math.min(1.5, Math.max(0, (now - v.stamp) / 1000))
+    if (
+      [x, z, yaw, speed].every(Number.isFinite) &&
+      Math.abs(x) < 100 &&
+      z > -100 &&
+      z < forestStartZ + 100 &&
+      Math.abs(speed) <= 12.1 &&
+      Math.hypot(x - v.x, z - v.z) <= delta * 15 + 1
+    ) {
+      Object.assign(v, { x, z, yaw, speed, stamp: now })
+    }
+  }
+  let error = ''
+  if (cmd === 'leave') {
+    if (v.driver === me.id) {
+      v.driver = null
+      v.speed = 0
+    }
+    if (v.passenger === me.id) v.passenger = null
+  } else if (cmd && me.sheltered) error = 'Сначала выйди на улицу'
+  else if (cmd === 'drive') {
+    if (!near || v.passenger === me.id || (v.driver && v.driver !== me.id))
+      error = 'Место водителя недоступно'
+    else {
+      v.driver = me.id
+      v.stamp = now
+    }
+  } else if (cmd === 'sit') {
+    if (
+      !v.attached ||
+      moving ||
+      !nearSled ||
+      v.driver === me.id ||
+      (v.passenger && v.passenger !== me.id)
+    )
+      error = 'Сани недоступны'
+    else v.passenger = me.id
+  } else if (cmd === 'attach' || cmd === 'detach') {
+    if (moving || v.passenger || !near || !nearSled || Math.hypot(v.x - v.sx, v.z - v.sz) > 4)
+      error = 'Остановись рядом с пустыми санями'
+    else v.attached = cmd === 'attach'
+  }
+  if (v.attached) {
+    v.sx = v.x + 2.65 * Math.sin(v.yaw)
+    v.sz = v.z + 2.65 * Math.cos(v.yaw)
+    v.angle = v.yaw
+  }
+  const driver = occupant(v.driver),
+    passenger = occupant(v.passenger)
+  if (driver) Object.assign(driver, { x: v.x, z: v.z, yaw: v.yaw })
+  if (passenger) Object.assign(passenger, { x: v.sx, z: v.sz, yaw: v.angle })
+  return { ...v, seat: v.driver === me.id ? 'drive' : v.passenger === me.id ? 'sit' : null, error }
 }
 
 export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production = false) {
@@ -388,6 +483,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
           db.prepare('DELETE FROM hunts WHERE updated<?').run(now - 1800000)
           room.kills = undefined
           room.encounter = undefined
+          room.vehicle = undefined
           room.live = new Map()
         }
         if (expired || now - previous.updated > 10000)
@@ -475,6 +571,10 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
             (r) => r.owner !== id && r.until > now && Math.hypot(x - r.pose.x, z - r.pose.z) < 42,
           )
           .map((r) => r.pose)
+        const hunters = [...nearby.values()]
+          .filter((p) => p.forest?.epoch === epoch)
+          .map((p) => p.forest)
+        const vehicle = transport(room, hunters, member.forest, input, now)
         const players = [...nearby.values()]
           .filter(
             (p) =>
@@ -483,14 +583,12 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
               Math.hypot(p.forest.x - x, p.forest.z - z) < 36,
           )
           .map(({ forest: { x, z, yaw, name, id } }) => ({ x, z, yaw, name, id }))
-        const hunters = [...nearby.values()]
-          .filter((p) => p.forest?.epoch === epoch)
-          .map((p) => p.forest)
         const battle = encounter(room, hunters, member.forest, input, kills, now)
         // Kills are append-only for the epoch and each can be claimed once.
         const revision = kills.reduce((n, k) => n + 1 + k.taken, 0)
         return send(200, {
           epoch,
+          vehicle,
           battle,
           revision,
           kills: input.revision === revision && input.epoch === epoch ? [] : kills,
