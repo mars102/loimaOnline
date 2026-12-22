@@ -39,6 +39,30 @@ test('VK launch checks app, user, timestamp and session without a cookie', async
     }
     const player = await (await post('vk', { query })).json()
     expect(player.sessionToken).toBeTruthy()
+    const second = await (await post('vk', { query: launch(123, 987) })).json()
+    const position = { x: 1, z: 2, yaw: 0 }
+    const identity = { nickname: 'Следопыт', vkName: 'Анна Северова' }
+    expect((await post('identity', identity)).status).toBe(401)
+    expect(
+      (await post('identity', { nickname: ' ', vkName: null }, player.sessionToken)).status,
+    ).toBe(400)
+    expect((await post('identity', identity, player.sessionToken)).status).toBe(200)
+    await post('nearby', position, player.sessionToken)
+    const neighbors = async (x = 3) =>
+      await (await post('nearby', { ...position, x }, second.sessionToken)).json()
+    expect(await neighbors()).toEqual([
+      { ...position, id: expect.any(String), name: identity.vkName },
+    ])
+    expect(await neighbors(70)).toEqual([])
+    await post('identity', { nickname: identity.nickname, vkName: null }, player.sessionToken)
+    await post('nearby', position, player.sessionToken)
+    expect(await neighbors()).toEqual([
+      { ...position, id: expect.any(String), name: identity.nickname },
+    ])
+    await post('nearby', { leave: true }, player.sessionToken)
+    expect(await neighbors()).toEqual([])
+    const restored = await (await post('vk', { query })).json()
+    expect(restored).toMatchObject({ name: identity.nickname, vkName: null })
     const save = { id: player.id, rev: 0, data: { trip: null, stag: true } }
     expect((await post('save', save)).status).toBe(401)
     expect((await post('save', save, player.sessionToken)).status).toBe(200)

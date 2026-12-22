@@ -1,6 +1,8 @@
 import { reactive } from 'vue'
 type Data = { trip: Record<string, unknown> | null; stag: boolean }
 type Player = {
+  nickname?: string
+  vkName?: string | null
   id: number
   name: string
   data: Data
@@ -13,7 +15,17 @@ let sending = false,
   dirty = false,
   conflict = false
 const marker = 'loima.connected'
-export const profile = reactive({ name: '', status: '', ready: false, vk: false, vkUrl: '' })
+export const profile = reactive({
+  name: '',
+  status: '',
+  ready: false,
+  vk: false,
+  vkUrl: '',
+  nickname: '',
+  vkName: '',
+  visible: false,
+  network: '',
+})
 function local(key: string) {
   try {
     return localStorage.getItem(key)
@@ -70,7 +82,11 @@ export async function restoreProfile() {
       profile.status = 'Профиль недоступен. Сейчас вы играете как гость.'
     }
   }
-  if (current) recover(current)
+  if (current) {
+    profile.nickname = current.nickname ?? (profile.vk ? '' : current.name)
+    profile.vkName = current.vkName ?? ''
+    recover(current)
+  }
   if (!profile.vk && typeof window !== 'undefined') {
     void request<{ vkAppId: string | null }>('config')
       .then(({ vkAppId }) => {
@@ -170,4 +186,27 @@ export function writeProgress(value: string, stag = false) {
   dirty = true
   if (sending) cache(current)
   void flush()
+}
+
+export async function saveIdentity(nickname: string, vkName: string | null) {
+  if (!current) throw new Error('401')
+  const data = await request<{ name: string; nickname: string; vkName: string | null }>(
+    'identity',
+    { nickname, vkName },
+  )
+  profile.name = data.name
+  profile.nickname = data.nickname
+  profile.vkName = data.vkName ?? ''
+}
+export async function vkDisplayName() {
+  const { default: bridge } = await import('@vkontakte/vk-bridge')
+  const user = await bridge.send('VKWebAppGetUserInfo')
+  const params = new URLSearchParams(location.search)
+  if (String(user.id) !== (params.get('vk_user_id') || params.get('viewer_id')))
+    throw new Error('VK')
+  return [user.first_name, user.last_name].filter(Boolean).join(' ').trim()
+}
+export type Neighbor = { id: string; name: string; x: number; z: number; yaw: number }
+export function nearby(position: { x: number; z: number; yaw: number } | { leave: true }) {
+  return request<Neighbor[]>('nearby', position)
 }

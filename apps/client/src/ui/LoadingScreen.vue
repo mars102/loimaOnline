@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { profile, account } from '../stores/profile'
+import Identity from './Identity.vue'
 import { computed, ref } from 'vue'
 import { useSession } from '../stores/session'
 const session = useSession()
+const dismissed = ref(false)
+const edit = ref(false)
 const emit = defineEmits<{ start: [] }>()
 const mode = ref<'login' | 'register' | 'logout' | null>(null)
 const value = ref(''),
@@ -53,10 +56,27 @@ const message = computed(() => {
   if (!loading.value) return 'Начать прогулку'
   return session.requested ? 'Запустим после загрузки…' : 'Загрузка…'
 })
+function finishIdentity() {
+  edit.value = false
+  dismissed.value = true
+  session.requested = false
+}
 </script>
 <template>
   <div id="intro" class="overlay">
-    <form v-if="mode" class="intro-box profile" @submit.prevent="submit" @keydown.stop @keyup.stop>
+    <Identity
+      v-if="
+        profile.ready && profile.name && (edit || (profile.vk && !profile.nickname && !dismissed))
+      "
+      @done="finishIdentity"
+    />
+    <form
+      v-else-if="mode"
+      class="intro-box profile"
+      @submit.prevent="submit"
+      @keydown.stop
+      @keyup.stop
+    >
       <template v-if="code">
         <strong>Сохраните секретный код</strong>
         <span
@@ -125,6 +145,7 @@ const message = computed(() => {
         <a v-if="profile.vkUrl" :href="profile.vkUrl" target="_blank" rel="noopener noreferrer"
           >Открыть в ВК · отдельный профиль ↗</a
         >
+        <button v-if="profile.name" @click="edit = true">Изменить имя</button>
         <button v-if="profile.vk && !profile.name" @click="reload">Повторить вход</button>
         <button v-else-if="profile.name && !profile.vk" @click="mode = 'logout'">Выйти</button>
         <template v-else-if="!profile.vk"

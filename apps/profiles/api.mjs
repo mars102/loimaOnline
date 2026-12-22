@@ -79,7 +79,13 @@ export function localProfiles() {
 
 export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production = false) {
   const db = new DatabaseSync(file)
+  const nearby = new Map()
+  // Presence is transient. Public IDs are random and never expose VK or database IDs.
+  const forget = (sid) => {
+    for (const [id, p] of nearby) if (p.sid === sid) nearby.delete(id)
+  }
   db.exec(`CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY,name TEXT,secret TEXT UNIQUE,data TEXT,rev INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS aliases(player INTEGER PRIMARY KEY, nickname TEXT NOT NULL, vkName TEXT);
  CREATE TABLE IF NOT EXISTS vk_accounts(identity TEXT PRIMARY KEY,player INTEGER UNIQUE);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,player INTEGER,expires INTEGER);`)
   return async function api(req, res, next) {
@@ -190,6 +196,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
           if (!player) return send(401)
         }
         db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(sid, Date.now())
+        forget(sid)
         if (action === 'logout') {
           cookie('')
           return send(200)
@@ -203,6 +210,54 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         cookie(session)
       }
       if (!player) return send(401)
+      if (action === 'identity') {
+        const nickname = typeof input.nickname === 'string' ? input.nickname.trim() : ''
+        const vkName = input.vkName
+        if (!/^[\p{L}\p{N} _-]{2,24}$/u.test(nickname)) return send(400)
+        if (
+          vkName !== null &&
+          (typeof vkName !== 'string' ||
+            !/^[\p{L}\p{M} .’'-]{2,64}$/u.test(vkName) ||
+            !vkName.trim() ||
+            !db.prepare('SELECT 1 FROM vk_accounts WHERE player=?').get(player))
+        )
+          return send(400)
+        const name = vkName || nickname
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          db.prepare('INSERT OR REPLACE INTO aliases VALUES(?,?,?)').run(player, nickname, vkName)
+          db.prepare('UPDATE players SET name=? WHERE id=?').run(name, player)
+          db.exec('COMMIT')
+        } catch (e) {
+          db.exec('ROLLBACK')
+          throw e
+        }
+        nearby.delete(player)
+        return send(200, { name, nickname, vkName })
+      }
+      if (action === 'nearby') {
+        const now = Date.now()
+        for (const [id, p] of nearby) if (p.until <= now) nearby.delete(id)
+        if (input.leave === true) {
+          forget(sid)
+          return send(200, [])
+        }
+        const { x, z, yaw } = input
+        if (![x, z, yaw].every(Number.isFinite) || Math.max(Math.abs(x), Math.abs(z)) > 101)
+          return send(400)
+        const { name } = db.prepare('SELECT name FROM players WHERE id=?').get(player)
+        const id = nearby.get(player)?.id ?? token()
+        const point = { id, name, x, z, yaw }
+        nearby.set(player, { point, sid, until: now + 5000 })
+        return send(
+          200,
+          [...nearby.values()]
+            .map((p) => p.point)
+            .filter((p) => p.id !== id && Math.hypot(p.x - x, p.z - z) <= 36)
+            .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+            .slice(0, 12),
+        )
+      }
       if (action === 'save') {
         if (!valid(input.data) || !Number.isSafeInteger(input.rev) || player !== input.id)
           return send(400)
@@ -214,7 +269,8 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
       }
       if (!['register', 'login', 'me', 'vk'].includes(action)) return send(404)
       const row = db.prepare('SELECT id,name,data,rev FROM players WHERE id=?').get(player)
-      send(200, { ...row, data: JSON.parse(row.data), code, sessionToken })
+      const alias = db.prepare('SELECT nickname,vkName FROM aliases WHERE player=?').get(player)
+      send(200, { ...row, ...alias, data: JSON.parse(row.data), code, sessionToken })
     } catch (e) {
       send(e instanceof SyntaxError ? 400 : 500)
     }

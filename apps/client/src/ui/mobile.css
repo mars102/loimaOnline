@@ -762,3 +762,26 @@ body.forest.rescue #winter {
   padding: 8px 12px;
   border-radius: 8px;
 }
+
+#villageBag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+@media (max-width: 500px) {
+  body:not(.forest) .location {
+    top: calc(var(--t) + 52px);
+  }
+  .tools {
+    gap: 4px;
+  }
+}
+@media (max-width: 355px) {
+  .tools button {
+    width: 39px;
+  }
+  #places {
+    width: 62px;
+  }
+}

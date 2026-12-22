@@ -26,7 +26,7 @@ onMounted(async () => {
     await restoreProfile()
     game.value = await loadGame()
     session.stage = 'ready'
-    if (session.requested && !(profile.vk && !profile.name)) play()
+    if (session.requested && (!profile.vk || profile.nickname)) play()
   } catch (error) {
     console.error(error)
     session.stage = 'failed'
@@ -39,23 +39,6 @@ onMounted(async () => {
   <output v-if="session.monitor && session.stage === 'playing'" id="perf">{{
     session.metrics
   }}</output>
-  <output
-    v-if="(profile.name || profile.vk) && session.stage === 'playing'"
-    style="
-      position: fixed;
-      top: 2px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 5;
-      pointer-events: none;
-      background: #142b26cc;
-      color: white;
-      font-size: 12px;
-      padding: 2px 8px;
-      border-radius: 6px;
-    "
-    >{{ profile.name }} · {{ profile.status }}</output
-  >
   <div class="vignette"></div>
   <header>
     <div class="brand">
@@ -66,6 +49,24 @@ onMounted(async () => {
       </div>
     </div>
     <div class="tools">
+      <button
+        v-if="!session.forest"
+        id="villageBag"
+        title="Рюкзак · I"
+        aria-label="Рюкзак"
+        @click="game?.backpack()"
+      >
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M9 5V3h6v2M5 10a7 6 0 0 1 14 0v11H5zM8 21v-8h8v8M8 16h8M3 12v7m18-7v7" /></svg
+        ><span>Рюкзак · I</span>
+      </button>
       <button
         v-if="session.riding"
         id="viewMode"
@@ -116,6 +117,7 @@ onMounted(async () => {
   <ShopCounter v-if="session.shopping && game" :game="game" />
   <WinterHud
     @bag="game?.backpack($event)"
+    @wear="game?.wear($event)"
     @aim="game?.aim($event)"
     @hunt="game?.huntAction()"
     @weapon="game?.weapon($event)"

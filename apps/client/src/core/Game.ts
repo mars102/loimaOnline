@@ -1,3 +1,4 @@
+import { villagePresence } from './Nearby'
 import { villageDogs } from '../world/village/Dogs'
 import { residents } from '../world/village/Residents'
 import { createPlayer } from '../entities/Player'
@@ -40,13 +41,14 @@ const player = createPlayer(scene, renderer instanceof SoftwareRenderer, () => {
   redraw = true
 })
 player.dress(hunt.worn)
+const presence = villagePresence(scene)
 const dogs = villageDogs(scene)
 const villagers = residents(scene, renderer instanceof SoftwareRenderer)
 const cars = traffic(scene, lane, renderer instanceof SoftwareRenderer, stopCenter)
 if (renderer instanceof SoftwareRenderer) {
   const dynamic = new T.Group()
   scene.add(dynamic)
-  dynamic.add(villagers.group, cars.group, dogs.group)
+  dynamic.add(villagers.group, cars.group, dogs.group, presence.group)
   renderer.residents = dynamic
 }
 export function toggleCamera() {
@@ -220,6 +222,7 @@ function setForest(enabled: boolean) {
   session.riding = false
   session.thirdPerson = false
   inForest = enabled
+  session.forest = enabled
   document.body.classList.remove('rescue')
   document.body.classList.toggle('forest', enabled)
   keys.clear()
@@ -297,15 +300,6 @@ function updateForest(f: number, r: number, dt: number) {
     forest.wood >= 3
   session.health = forest.health
   session.food = hunt.cannedFood
-  if (session.bag)
-    session.supplies = [
-      hunt.inventory === 'call' ? 'Манок' : hunt.inventory === 'bottle' ? 'Водка «Талка»' : '',
-      hunt.meat ? 'Мясо × ' + hunt.meat : '',
-      ...Object.entries(hunt.catchCounts).map(([name, n]) => (n ? name + ' × ' + n : '')),
-      hunt.pelts ? 'Шкуры × ' + hunt.pelts : '',
-      hunt.cannedFood ? 'Консервы × ' + hunt.cannedFood : '',
-    ].filter(Boolean)
-
   session.huntLabel = forest.huntLabel
   if (!forest.shooting && session.aiming) aim(false)
   session.shooting = forest.shooting
@@ -326,12 +320,36 @@ function updateForest(f: number, r: number, dt: number) {
   session.hint = hint
 }
 // Keep audio playback in the original click/keyboard activation.
+function refreshInventory() {
+  session.balance = hunt.balance
+  session.payout = hunt.payout
+  session.worn = [...hunt.worn]
+  session.owned = [...hunt.owned]
+  session.supplies = [
+    hunt.inventory === 'call' ? 'Манок' : hunt.inventory === 'bottle' ? 'Водка «Талка»' : '',
+    hunt.meat ? 'Мясо × ' + hunt.meat : '',
+    ...Object.entries(hunt.catchCounts).map(([name, n]) => (n ? name + ' × ' + n : '')),
+    hunt.pelts ? 'Шкуры × ' + hunt.pelts : '',
+    hunt.cannedFood ? 'Консервы × ' + hunt.cannedFood : '',
+  ].filter(Boolean)
+}
+export function wear(name: Garment) {
+  if (!session.bag || !hunt.owned.has(name) || !hunt.dress(name)) return
+  player.dress(hunt.worn)
+  refreshInventory()
+  redraw = true
+}
 export function backpack(
   action: 'close' | 'tea' | 'cook' | 'zoom' | 'take' | 'build' | 'eat' | 'gun' | 'axe' = 'close',
 ) {
-  if (!inForest || forest.plunging) return
+  if (!started || session.shopping || (inForest && forest.plunging)) return
   if (session.bag) {
     session.bag = false
+    if (!inForest) {
+      start()
+      redraw = true
+      return
+    }
     if (action === 'tea') forest.drink()
     if (action === 'take') forest.takeTea(camera.position)
     if (action === 'cook') forest.cook(camera.position)
@@ -345,9 +363,10 @@ export function backpack(
     start()
     updateForest(0, 0, 0)
     redraw = true
-  } else if (active && !forest.rescuing) {
+  } else if (active && (!inForest || !forest.rescuing)) {
     session.bag = true
-    updateForest(0, 0, 0)
+    refreshInventory()
+    if (inForest) updateForest(0, 0, 0)
     active = false
     keys.clear()
     drag = null
@@ -519,7 +538,7 @@ document.addEventListener('keydown', (e) => {
     setZoom(!session.zoom)
     return
   }
-  if (inForest && e.code === 'KeyI') {
+  if (started && e.code === 'KeyI') {
     if (!e.repeat) backpack()
     return
   }
@@ -781,6 +800,8 @@ function frame(now: number) {
     redraw = true
   }
   const villageActive = started && active && !inForest && !session.insideShop && !document.hidden
+  if (presence.update(now, dt, started && !inForest && !session.insideShop && !cars.riding, camera))
+    redraw = true
   if (villagers.update(now, camera, villageActive, cars.blocks)) redraw = true
   if (cars.update(dt, camera, villagers.group, villageActive)) redraw = true
   if (cars.riding) cars.rideView(camera, yaw, pitch)

@@ -39,3 +39,47 @@ test('guest progress follows the login code and stale saves cannot overwrite it'
     await other.close()
   }
 })
+
+test('village backpack changes clothing, nickname and visibility on mobile', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    await page.goto('/')
+    await page.evaluate(() =>
+      localStorage.setItem(
+        'loima.trip.v2',
+        JSON.stringify({ item: 'bottle', cans: 1, eaten: 0, owned: ['Варежки'], meat: 2 }),
+      ),
+    )
+    await page.getByText('Создать профиль', { exact: true }).tap()
+    await page.getByPlaceholder(/Ник/).fill('Лесник')
+    await page.getByText('Создать профиль', { exact: true }).tap()
+    await page.getByText('Код сохранён', { exact: false }).tap()
+    await expect(page.locator('.accounts')).toContainText('Лесник')
+    await page.locator('#start').tap()
+    await expect(page.locator('#intro')).toBeHidden({ timeout: 30000 })
+    await page.tap('#villageBag')
+    const bag = page.getByRole('dialog', { name: 'Инвентарь' })
+    await expect(bag).toContainText('Лесник')
+    await bag.getByText('Варежки', { exact: false }).first().tap()
+    await expect(bag).toContainText('Снять')
+    await bag.getByText('Имя', { exact: true }).tap()
+    await bag.getByPlaceholder('Например, Север').fill('Лесная сова')
+    await bag.getByText('Сохранить', { exact: true }).tap()
+    await expect(bag).toContainText('Лесная сова')
+    await bag.getByText('Показаться в селе').tap()
+    await expect(bag).toContainText('В селе рядом')
+    await bag.getByText('Скрыться').tap()
+    await bag.getByRole('button', { name: 'Закрыть' }).tap()
+    await expect(bag).toBeHidden()
+    await page.reload()
+    await expect(page.locator('.accounts')).toContainText('Лесная сова')
+  } finally {
+    await page.close()
+  }
+})
