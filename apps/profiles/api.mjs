@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
@@ -62,6 +64,17 @@ function valid(data) {
         (Array.isArray(list) && list.every((v) => ['Шуба', 'Варежки', 'Носки'].includes(v))),
     )
   )
+}
+
+export function localProfiles() {
+  const file = new URL('../../.env', import.meta.url)
+  if (existsSync(file)) {
+    const env = parseEnv(readFileSync(file, 'utf8'))
+    for (const key of ['VK_APP_ID', 'VK_APP_SECRET']) {
+      if (env[key]) process.env[key] ??= env[key]
+    }
+  }
+  return profiles()
 }
 
 export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production = false) {
