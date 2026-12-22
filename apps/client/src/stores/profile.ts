@@ -13,7 +13,7 @@ let sending = false,
   dirty = false,
   conflict = false
 const marker = 'loima.connected'
-export const profile = reactive({ name: '', status: '', ready: false, vk: false })
+export const profile = reactive({ name: '', status: '', ready: false, vk: false, vkUrl: '' })
 function local(key: string) {
   try {
     return localStorage.getItem(key)
@@ -27,7 +27,7 @@ function connect(value: boolean) {
     else localStorage.removeItem(marker)
   } catch {}
 }
-async function request(action: string, input: unknown = {}): Promise<Player> {
+async function request<T = Player>(action: string, input: unknown = {}): Promise<T> {
   const res = await fetch('/api/' + action, {
     method: 'POST',
     headers: {
@@ -55,7 +55,7 @@ export async function restoreProfile() {
         query.append(key, value)
     })
     try {
-      current = await request('vk', { query: query.toString() })
+      current = await request<Player>('vk', { query: query.toString() })
       profile.name = current.name
       profile.status = 'Прогресс загружен'
     } catch {
@@ -63,12 +63,20 @@ export async function restoreProfile() {
     }
   } else if (local(marker)) {
     try {
-      current = await request('me')
-      profile.name = current!.name
+      current = await request<Player>('me')
+      profile.name = current.name
       profile.status = 'Прогресс загружен'
     } catch {
       profile.status = 'Профиль недоступен. Сейчас вы играете как гость.'
     }
+  }
+  if (current) recover(current)
+  if (!profile.vk && typeof window !== 'undefined') {
+    void request<{ vkAppId: string | null }>('config')
+      .then(({ vkAppId }) => {
+        if (vkAppId && /^[1-9]\d*$/.test(vkAppId)) profile.vkUrl = 'https://vk.com/app' + vkAppId
+      })
+      .catch(() => {})
   }
   profile.ready = true
 }
@@ -89,14 +97,54 @@ export async function account(action: 'register' | 'login' | 'logout', value: st
   connect(action !== 'logout')
   return result.code
 }
+// A tab may close while an earlier snapshot is still in flight. Only replay
+// the next snapshot if the server still has its base or that exact earlier save.
+let inFlight: string | undefined
+let pending: string | undefined
+const pendingKey = (player: Player) => 'loima.pending.' + player.id
+function cache(player: Player) {
+  pending = JSON.stringify({ rev: player.rev, data: player.data, inFlight })
+  try {
+    localStorage.setItem(pendingKey(player), pending)
+  } catch {}
+}
+function clearPending(player: Player) {
+  try {
+    if (local(pendingKey(player)) === pending) localStorage.removeItem(pendingKey(player))
+  } catch {}
+}
+function recover(player: Player) {
+  pending = local(pendingKey(player)) ?? undefined
+  if (!pending) return
+  try {
+    const saved = JSON.parse(pending)
+    if (typeof saved?.data?.stag !== 'boolean' || !Number.isSafeInteger(saved.rev)) return
+    const server = JSON.stringify(player.data)
+    if (server === JSON.stringify(saved.data)) return clearPending(player)
+    if (saved.rev !== player.rev && !(saved.rev + 1 === player.rev && saved.inFlight === server)) {
+      profile.status = 'На сервере другая версия. Загружен серверный прогресс.'
+      return
+    }
+    player.data = saved.data
+    dirty = true
+    void flush()
+  } catch {
+    /* Ignore damaged local data. */
+  }
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => void flush())
 async function flush() {
   if (!current || sending || conflict || !dirty) return
+  inFlight = JSON.stringify(current.data)
+  cache(current)
   sending = true
   dirty = false
   profile.status = 'Сохранение…'
   try {
     const { rev } = await request('save', { id: current.id, rev: current.rev, data: current.data })
     current.rev = rev
+    inFlight = undefined
+    if (!dirty) clearPending(current)
     profile.status = 'Сохранено'
   } catch (e) {
     conflict = e instanceof Error && ['409', '401', '400'].includes(e.message)
@@ -120,5 +168,6 @@ export function writeProgress(value: string, stag = false) {
   if (stag) current.data.stag = true
   else current.data.trip = JSON.parse(value)
   dirty = true
+  if (sending) cache(current)
   void flush()
 }

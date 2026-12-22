@@ -9,6 +9,18 @@ const value = ref(''),
   code = ref(''),
   error = ref(''),
   busy = ref(false)
+const copied = ref(false)
+const codeInput = ref<{ focus(): void; select(): void }>()
+async function copyCode() {
+  try {
+    await globalThis.navigator.clipboard.writeText(code.value)
+    copied.value = true
+  } catch {
+    codeInput.value?.focus()
+    codeInput.value?.select()
+    error.value = 'Код выделен. Скопируйте его вручную.'
+  }
+}
 async function submit() {
   if (!mode.value || busy.value) return
   busy.value = true
@@ -52,11 +64,16 @@ const message = computed(() => {
           код другим.</span
         >
         <input
+          ref="codeInput"
           readonly
           :value="code"
           aria-label="Секретный код"
           @click="($event.target as HTMLInputElement).select()"
         />
+        <button type="button" @click="copyCode">
+          {{ copied ? 'Код скопирован' : 'Скопировать код' }}
+        </button>
+        <span v-if="error" role="alert">{{ error }}</span>
         <button class="primary" type="button" @click="reload">Код сохранён · Продолжить</button>
       </template>
       <template v-else>
@@ -105,6 +122,9 @@ const message = computed(() => {
         <span
           >{{ profile.name || 'Гость' }} · {{ profile.status || 'Сохранение на устройстве' }}</span
         >
+        <a v-if="profile.vkUrl" :href="profile.vkUrl" target="_blank" rel="noopener noreferrer"
+          >Открыть в ВК · отдельный профиль ↗</a
+        >
         <button v-if="profile.vk && !profile.name" @click="reload">Повторить вход</button>
         <button v-else-if="profile.name && !profile.vk" @click="mode = 'logout'">Выйти</button>
         <template v-else-if="!profile.vk"
@@ -133,6 +153,10 @@ const message = computed(() => {
   gap: 10px;
   align-items: center;
   margin-top: 12px;
+}
+.accounts a {
+  color: #d6ed91;
+  padding: 12px 0;
 }
 .accounts span {
   width: 100%;

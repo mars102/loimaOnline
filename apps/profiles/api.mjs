@@ -123,6 +123,12 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
             (production ? '; Secure' : ''),
         )
       const action = req.url.slice(5)
+      if (action === 'config') {
+        const id = process.env.VK_APP_ID
+        return send(200, {
+          vkAppId: process.env.VK_APP_SECRET && /^[1-9]\d{0,18}$/.test(id ?? '') ? id : null,
+        })
+      }
       let player = db
         .prepare('SELECT player FROM sessions WHERE token=? AND expires>?')
         .get(sid, Date.now())?.player

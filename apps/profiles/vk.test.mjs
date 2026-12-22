@@ -28,6 +28,7 @@ test('VK launch checks app, user, timestamp and session without a cookie', async
       )
     }
     const query = launch(123, 456)
+    expect(await (await post('config', {})).json()).toEqual({ vkAppId: '123' })
     for (const bad of [
       query.replace('456', '987'),
       launch(222, 456),
