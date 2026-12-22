@@ -26,7 +26,7 @@ export const profile = reactive({
   visible: false,
   network: '',
   room: 'village',
-  roomName: 'Центр Лоймы',
+  roomName: 'Лойма',
   invite: '',
 })
 function local(key: string) {
@@ -42,7 +42,14 @@ function connect(value: boolean) {
     else localStorage.removeItem(marker)
   } catch {}
 }
+// Estimate server time at the midpoint of the request. Ignore slow samples
+// once connected so that a stalled request cannot move the bus backwards.
+let offset: number | undefined
+export function worldSeconds() {
+  return profile.visible && offset !== undefined ? (performance.now() + offset) / 1000 : undefined
+}
 async function request<T = Player>(action: string, input: unknown = {}): Promise<T> {
+  const sent = performance.now()
   const res = await fetch('/api/' + action, {
     method: 'POST',
     headers: {
@@ -55,6 +62,14 @@ async function request<T = Player>(action: string, input: unknown = {}): Promise
     signal: AbortSignal.timeout(6000),
   })
   if (!res.ok) throw new Error(String(res.status))
+  const received = performance.now()
+  const server = Number(res.headers.get('X-Loima-Time'))
+  if (server > 0 && Number.isFinite(server)) {
+    const sample = server - (sent + received) / 2
+    if (offset === undefined || (Math.abs(sample - offset) > 1000 && received - sent < 300))
+      offset = sample
+    else if (received - sent < 300) offset += 0.1 * (sample - offset)
+  }
   return res.json()
 }
 export async function restoreProfile() {

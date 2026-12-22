@@ -1,3 +1,4 @@
+import { worldSeconds } from '../stores/profile'
 import { villagePresence } from './Nearby'
 import { villageDogs } from '../world/village/Dogs'
 import { residents } from '../world/village/Residents'
@@ -686,7 +687,8 @@ function frame(now: number) {
     lastTorch = session.torch
     redraw = true
   }
-  weather(active && started ? dt : 0, session.period, session.forecast, session.torch)
+  const shared = started && !inForest ? worldSeconds() : undefined
+  weather(active && started ? dt : 0, session.period, session.forecast, session.torch, shared)
   if (active && started) {
     const { x: oldX, z: oldZ } = camera.position
     const wasForest = inForest
@@ -802,8 +804,9 @@ function frame(now: number) {
   const villageActive = started && active && !inForest && !session.insideShop && !document.hidden
   if (presence.update(now, dt, started && !inForest && !session.insideShop && !cars.riding, camera))
     redraw = true
-  if (villagers.update(now, camera, villageActive, cars.blocks)) redraw = true
-  if (cars.update(dt, camera, villagers.group, villageActive)) redraw = true
+  if (villagers.update(now, camera, villageActive, cars.blocks, shared)) redraw = true
+  if (cars.update(dt, camera, villagers.group, villageActive, shared)) redraw = true
+  if (villageActive && cars.exitDue) huntAction()
   if (cars.riding) cars.rideView(camera, yaw, pitch)
   if (villageActive && dogs.update(dt, camera, cars.busPosition, cars.riding)) redraw = true
   camera.updateMatrix()

@@ -85,3 +85,35 @@ test('passenger boards at the door, cannot exit moving bus and can wait at the n
   expect(ride.blocks(camera.position.x, camera.position.z)).toBe(false)
   expect(ride.riding).toBe(false)
 })
+
+test('late join, local passengers and suspended frames do not change the shared timetable', () => {
+  const make = (software: boolean) =>
+    traffic(
+      new T.Scene(),
+      new T.CatmullRomCurve3([-150, 0, 150].map((x) => new T.Vector3(x, 0, 0))),
+      software,
+      new T.Vector3(0, 0, -10),
+    )
+  const a = make(false),
+    b = make(true),
+    people = new T.Group()
+  const rider = new T.PerspectiveCamera(),
+    observer = new T.PerspectiveCamera()
+  rider.position.set(0, 1.69, -5)
+  observer.position.set(0, 1.69, -1.63)
+  for (let i = 0; i < 60; i++) a.update(1 / 30, rider, people, true, i / 30)
+  expect(a.board(rider.position)).toBe(true)
+  for (const t of [2, 8, 11, 15, 19, 21, 26, 34, 1700000000]) {
+    a.update(0.016, rider, people, true, t)
+    b.update(0.05, observer, people, true, t)
+    for (let i = 0; i < 3; i++)
+      expect(a.group.children[i].position).toEqual(b.group.children[i].position)
+    expect(a.group.getObjectByName('Дверь ПАЗ')!.position).toEqual(
+      b.group.getObjectByName('Дверь ПАЗ')!.position,
+    )
+    if (t === 21) expect(b.busPosition!.x).toBeCloseTo(-45.25)
+  }
+  expect(a.exitDue).toBe(true)
+  expect(a.leave(rider.position)).toBe(true)
+  expect(rider.position.x).toBeCloseTo(-48)
+})

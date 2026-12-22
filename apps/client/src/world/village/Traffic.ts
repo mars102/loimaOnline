@@ -74,6 +74,36 @@ function vehicle(wagon: boolean) {
   return { root, tail, wheels }
 }
 
+// Two stop-to-stop runs, the second crosses the edge of the village.
+// A trapezoidal velocity profile keeps braking independent of frame rate.
+function timetable(length: number) {
+  const wait = 9.6,
+    speed = 7.4,
+    ramp = 2.4
+  const first = 48 / speed + ramp
+  const terminal = wait + first
+  const period = terminal + wait + (length - 48) / speed + ramp
+  return (seconds: number) => {
+    const phase = seconds % period
+    const returning = phase >= terminal
+    const time = returning ? phase - terminal : phase
+    const duration = returning ? period - terminal - wait : first
+    const t = Math.max(0, time - wait)
+    const v = speed * Math.min(1, t / ramp, (duration - t) / ramp)
+    const distance =
+      t < ramp
+        ? (speed * t * t) / (2 * ramp)
+        : speed * (t - ramp / 2 + Math.max(0, t - duration + ramp) ** 2 / (2 * ramp))
+    return {
+      distance: (returning ? 48 : 0) + distance,
+      speed: v,
+      dwell: returning ? wait : Math.min(time, wait),
+      arrival: returning && time < wait ? time : 0,
+      exitAt: seconds - phase + terminal + 8.4,
+    }
+  }
+}
+
 export function traffic(
   scene: T.Scene,
   lane: T.CatmullRomCurve3,
@@ -105,6 +135,10 @@ export function traffic(
           { dist: Infinity, d: 0 },
         ).d + 2.75
     : 0
+  const schedule = timetable(length)
+  let exitAt = Infinity,
+    scheduledExit = Infinity,
+    exitDue = false
   let dwell = 0
   const destination = station - 48
   let riding = false,
@@ -119,6 +153,7 @@ export function traffic(
   function board(p: T.Vector3) {
     if (!bus || !canBoard(p)) return false
     riding = true
+    exitAt = scheduledExit
     bus.cabin(true)
     return true
   }
@@ -129,8 +164,18 @@ export function traffic(
     camera.rotation.set(pitch, angle + Math.PI + yaw, 0, 'YXZ')
   }
   function leave(p: T.Vector3) {
-    if (!bus || !riding || arrival < 0.8) return false
+    if (!bus || !riding || (!exitDue && arrival < 0.8)) return false
+    const saved = cars[2].d
+    if (exitDue) {
+      cars[2].d = destination
+      place(cars[2])
+    }
     p.set(-3.37, 0, 2.75).applyAxisAngle(up, bus.root.rotation.y).add(bus.root.position)
+    if (exitDue) {
+      cars[2].d = saved
+      place(cars[2])
+    }
+    exitDue = false
     riding = false
     bus.cabin(false)
     return true
@@ -242,10 +287,25 @@ export function traffic(
     lamp.intensity = 0
   }
   let lastSnow = 0
-  function update(dt: number, camera: T.PerspectiveCamera, people: T.Group, enabled: boolean) {
+  function update(
+    dt: number,
+    camera: T.PerspectiveCamera,
+    people: T.Group,
+    enabled: boolean,
+    seconds?: number,
+  ) {
     if (!enabled) {
       stop()
       return false
+    }
+    const run = seconds !== undefined && bus ? schedule(seconds) : undefined
+    scheduledExit = run?.exitAt ?? Infinity
+    if (run && seconds !== undefined) {
+      dwell = run.dwell
+      arrival = run.arrival
+      service?.animate(dwell)
+      if (arrival > 0) service?.slide(arrival)
+      exitDue = riding && seconds >= exitAt
     }
     let nearest = 45,
       changed = false
@@ -255,60 +315,78 @@ export function traffic(
         s = Math.sin(root.rotation.y),
         c = Math.cos(root.rotation.y)
       const coach = root === bus?.root
-      let gap = 30
-      if (coach && dwell < 9.6) {
-        const remaining = car.d - station
-        if (remaining < 0.001) {
-          dwell += dt
-          service?.animate(dwell)
-          gap = 0
-        } else gap = Math.min(gap, remaining)
-      }
-      if (coach && dwell >= 9.6 && (riding || arrival > 0)) {
-        const remaining = car.d - destination
-        if (remaining < 0.001) {
-          arrival = riding ? Math.min(1, arrival + dt) : Math.max(7, arrival) + dt
-          service?.slide(arrival)
-          if (arrival >= 9.6) arrival = 0
-          gap = 0
-        } else gap = Math.min(gap, remaining)
-      }
-      for (const other of cars) {
-        if (other === car || other.dir !== car.dir) continue
-        const ahead = (other.d - car.d) * car.dir
-        if (ahead > 0) gap = Math.min(gap, ahead - car.half - other.half - 1.6)
-      }
-      function yieldTo(point: T.Vector3) {
-        const dx = point.x - p.x,
-          dz = point.z - p.z,
-          forward = dx * s + dz * c
-        const lateral = Math.abs(dx * c - dz * s)
-        if (forward > 0 && lateral < car.width + (forward > car.half + 0.3 ? 0.59 : 0.3))
-          gap = Math.min(gap, forward - car.half - 0.93)
-      }
-      if (!riding) yieldTo(camera.position)
-      for (const person of people.children) yieldTo(person.position)
-      const target = Math.min(car.limit, Math.sqrt(8 * Math.max(0, gap)))
-      car.speed = T.MathUtils.clamp(target, Math.max(0, car.speed - 5 * dt), car.speed + 2.35 * dt)
-      const travel = Math.min(car.speed * dt, Math.max(0, gap))
-      if (travel === 0) car.speed = 0
-      car.d += travel * car.dir
-      if (car.d < 0 || car.d > length) {
-        if (coach) {
-          dwell = 0
-          service?.animate(0)
-        }
-        car.d = car.dir > 0 ? 0 : length
+      let target: number, travel: number
+      if (run && seconds !== undefined) {
+        const previous = car.d
+        const d = car.dir > 0 ? seconds * car.limit : station - run.distance + (coach ? 0 : 16)
+        car.d = T.MathUtils.euclideanModulo(d, length)
+        target = car.speed = car.dir > 0 ? car.limit : run.speed
+        travel = Math.abs(car.d - previous)
         place(car)
-        car.last.copy(p)
-      } else place(car)
+        if (travel > 2) {
+          car.last.copy(p)
+          travel = 0
+        }
+      } else {
+        let gap = 30
+        if (coach && dwell < 9.6) {
+          const remaining = car.d - station
+          if (remaining < 0.001) {
+            dwell += dt
+            service?.animate(dwell)
+            gap = 0
+          } else gap = Math.min(gap, remaining)
+        }
+        if (coach && dwell >= 9.6 && (riding || arrival > 0)) {
+          const remaining = car.d - destination
+          if (remaining < 0.001) {
+            arrival = riding ? Math.min(1, arrival + dt) : Math.max(7, arrival) + dt
+            service?.slide(arrival)
+            if (arrival >= 9.6) arrival = 0
+            gap = 0
+          } else gap = Math.min(gap, remaining)
+        }
+        for (const other of cars) {
+          if (other === car || other.dir !== car.dir) continue
+          const ahead = (other.d - car.d) * car.dir
+          if (ahead > 0) gap = Math.min(gap, ahead - car.half - other.half - 1.6)
+        }
+        function yieldTo(point: T.Vector3) {
+          const dx = point.x - p.x,
+            dz = point.z - p.z,
+            forward = dx * s + dz * c
+          const lateral = Math.abs(dx * c - dz * s)
+          if (forward > 0 && lateral < car.width + (forward > car.half + 0.3 ? 0.59 : 0.3))
+            gap = Math.min(gap, forward - car.half - 0.93)
+        }
+        if (!riding) yieldTo(camera.position)
+        for (const person of people.children) yieldTo(person.position)
+        target = Math.min(car.limit, Math.sqrt(8 * Math.max(0, gap)))
+        car.speed = T.MathUtils.clamp(
+          target,
+          Math.max(0, car.speed - 5 * dt),
+          car.speed + 2.35 * dt,
+        )
+        travel = Math.min(car.speed * dt, Math.max(0, gap))
+        if (travel === 0) car.speed = 0
+        car.d += travel * car.dir
+        if (car.d < 0 || car.d > length) {
+          if (coach) {
+            dwell = 0
+            service?.animate(0)
+          }
+          car.d = car.dir > 0 ? 0 : length
+          place(car)
+          car.last.copy(p)
+        } else place(car)
+      }
       for (const wheel of car.wheels) wheel.rotation.x += travel / (coach ? 0.45 : 0.346)
       car.tail.color.setHex(target < car.limit ? 0xff2411 : 0x95100a)
       const dx = p.x - camera.position.x,
         dz = p.z - camera.position.z,
         dist = Math.hypot(dx, dz)
-      changed ||= root.visible || dist < (software ? 42 : 80)
-      root.visible = dist < (software ? 42 : 80)
+      changed ||= root.visible || dist < (software && !run ? 42 : 80)
+      root.visible = dist < (software && !run ? 42 : 80)
       if (!software) track(car)
       if (dist < nearest) {
         nearest = dist
@@ -341,6 +419,9 @@ export function traffic(
     leave,
     rideView,
     prompt,
+    get exitDue() {
+      return exitDue
+    },
     get riding() {
       return riding
     },

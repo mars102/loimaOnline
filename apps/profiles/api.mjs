@@ -82,7 +82,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
   const nearby = new Map()
   const capacity = 20
   // Private room IDs are bearer invitations. Only public IDs appear in listings.
-  const rooms = new Map([['village', { id: 'village', name: 'Центр Лоймы', private: false }]])
+  const rooms = new Map([['village', { id: 'village', name: 'Лойма', private: false }]])
   function prune(now) {
     for (const [id, p] of nearby) if (p.until <= now) nearby.delete(id)
     for (const [id, r] of rooms) if (r.expires <= now) rooms.delete(id)
@@ -110,7 +110,11 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
   return async function api(req, res, next) {
     if (!req.url.startsWith('/api/')) return next?.() ?? undefined
     const send = (status, body = {}) => {
-      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.writeHead(status, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        'X-Loima-Time': String(Date.now()),
+      })
       res.end(JSON.stringify(body))
     }
     try {

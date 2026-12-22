@@ -14,6 +14,7 @@ test('mobile tap during loading starts the walk', async ({ browser }) => {
     await route.continue()
   })
   await page.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' })
+  await page.locator('#intro .server').click()
   await page.locator('#start').tap()
   await expect(page.locator('#start')).toContainText('Запустим')
   release()
@@ -37,7 +38,8 @@ test('walk to the bus stop, mount, dismount and return', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
-  await expect(page.locator('#start')).toContainText('Начать прогулку', { timeout: 30000 })
+  await expect(page.locator('#start')).toContainText('Старт', { timeout: 30000 })
+  await page.locator('#intro .server').click()
   await page.locator('#start').click()
   await page.evaluate(() => document.exitPointerLock())
   await page.waitForFunction(() => !document.pointerLockElement)
@@ -80,6 +82,7 @@ test('rotating a phone releases movement and keeps forest controls tappable', as
   })
   try {
     await page.goto('http://127.0.0.1:4173')
+    await page.locator('#intro .server').click()
     await page.tap('#start')
     await expect(page.locator('#stick')).toBeVisible({ timeout: 30000 })
     await page.tap('#places')
@@ -135,7 +138,7 @@ test('keeps WebGL textures when the browser rejects antialiasing', async ({ page
     })
   })
   await page.goto('/')
-  await expect(page.locator('#start')).toContainText('Начать прогулку', { timeout: 30000 })
+  await expect(page.locator('#start')).toContainText('Старт', { timeout: 30000 })
   await expect(page.locator('#err')).toBeEmpty()
   expect(
     await page
@@ -153,6 +156,7 @@ test('third person loads the face only when needed and switches back', async ({ 
       assets.add(response.url())
   })
   await page.goto('/')
+  await page.locator('#intro .server').click()
   await page.locator('#start').click()
   await expect(page.locator('#intro')).toBeHidden({ timeout: 30000 })
   await page.keyboard.press('v')

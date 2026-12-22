@@ -15,8 +15,14 @@ export const climate = {
   light: false,
 }
 let elapsed = 0
-export function weather(dt: number, period: string, forecast: string, light: boolean) {
-  elapsed += dt
+export function weather(
+  dt: number,
+  period: string,
+  forecast: string,
+  light: boolean,
+  shared?: number,
+) {
+  elapsed = shared ?? elapsed + dt
   const sun = Math.cos((elapsed * Math.PI) / 180)
   const front = Math.sin((elapsed * Math.PI) / 49)
   const day =

@@ -94,7 +94,25 @@ export function residents(scene: T.Scene, software: boolean) {
       bag.finish()
     }
     person.body.rotation.y = Math.atan2(path[1][0] - x, path[1][1] - z)
-    return { ...person, path, bag: bag?.node, speed, next: 1, pause: 0, phase: i }
+    let duration = 0
+    const legsOfRoute = path.map(([x, z], i) => {
+      const [endX, endZ, pause = 0] = path[(i + 1) % path.length]
+      const travel = Math.hypot(endX - x, endZ - z) / speed
+      const start = duration
+      duration += travel + pause
+      return { x, z, endX, endZ, travel, start, end: duration }
+    })
+    return {
+      ...person,
+      duration,
+      legsOfRoute,
+      path,
+      bag: bag?.node,
+      speed,
+      next: 1,
+      pause: 0,
+      phase: i,
+    }
   })
   const forward = new T.Vector3()
   let last = -1
@@ -103,6 +121,7 @@ export function residents(scene: T.Scene, software: boolean) {
     camera: T.PerspectiveCamera,
     enabled: boolean,
     blockedByCar?: (x: number, z: number) => boolean,
+    shared?: number,
   ) {
     if (!enabled) {
       last = -1
@@ -116,6 +135,17 @@ export function residents(scene: T.Scene, software: boolean) {
     for (const person of people) {
       const { path, body, head, legs, left, arm, bag, speed } = person
       const p = body.position
+      if (shared !== undefined) {
+        const time = shared % person.duration
+        const leg = person.legsOfRoute.find((l) => time < l.end)!
+        const fraction = leg.travel ? Math.min(1, (time - leg.start) / leg.travel) : 1
+        p.x = T.MathUtils.lerp(leg.x, leg.endX, fraction)
+        p.z = T.MathUtils.lerp(leg.z, leg.endZ, fraction)
+        body.rotation.y = Math.atan2(leg.endX - leg.x, leg.endZ - leg.z)
+        person.next = (person.legsOfRoute.indexOf(leg) + 1) % path.length
+        person.pause = fraction === 1 ? leg.end - time : 0
+        person.phase = time * speed * 5.45
+      }
       const [x, z, pause = 0] = path[person.next]
       const dx = x - p.x,
         dz = z - p.z,
@@ -124,20 +154,22 @@ export function residents(scene: T.Scene, software: boolean) {
         cz = camera.position.z - p.z
       const distance = Math.hypot(cx, cz)
       const blocked = distance < 1.18 && dx * cx + dz * cz > 0
-      const waiting = person.pause > 0 || blocked
+      const waiting = person.pause > 0 || (shared === undefined && blocked)
       let step = waiting ? 0 : Math.min(dist, dt * speed)
-      person.pause = Math.max(0, person.pause - dt)
-      if (step > 0 && blockedByCar?.(p.x + (dx * step) / dist, p.z + (dz * step) / dist)) step = 0
-      if (step > 0) {
-        p.x += (dx * step) / dist
-        p.z += (dz * step) / dist
-        person.phase += step * 5.45
-        const turn = Math.atan2(dx, dz) - body.rotation.y
-        body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 8))
-      }
-      if (dist <= step) {
-        person.pause = pause
-        person.next = (person.next + 1) % path.length
+      if (shared === undefined) {
+        person.pause = Math.max(0, person.pause - dt)
+        if (step > 0 && blockedByCar?.(p.x + (dx * step) / dist, p.z + (dz * step) / dist)) step = 0
+        if (step > 0) {
+          p.x += (dx * step) / dist
+          p.z += (dz * step) / dist
+          person.phase += step * 5.45
+          const turn = Math.atan2(dx, dz) - body.rotation.y
+          body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 8))
+        }
+        if (dist <= step) {
+          person.pause = pause
+          person.next = (person.next + 1) % path.length
+        }
       }
       const visible = distance < (software ? 17 : 48) && cx * forward.x + cz * forward.z < 1.5
       changed ||= visible || body.visible
