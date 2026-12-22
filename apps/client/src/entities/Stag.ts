@@ -112,6 +112,7 @@ export function createStag(scene: T.Scene) {
   }
   function reset() {
     time = 0
+    root.userData.dead = false
     fall = -1
     body.rotation.x = 0
     root.visible = false
@@ -123,7 +124,7 @@ export function createStag(scene: T.Scene) {
     update,
     reset,
     summon(x: number, z: number, bearing: number) {
-      if (delay > 0 || root.visible) return false
+      if (root.userData.dead || delay > 0 || root.visible) return false
       centerX = x
       centerZ = z
       angle = bearing
@@ -137,6 +138,9 @@ export function createStag(scene: T.Scene) {
       return root.visible && fall < 0
     },
     fall() {
+      root.userData.dead = true
+      root.visible = true
+      delay = 0
       fall = 0
     },
   }

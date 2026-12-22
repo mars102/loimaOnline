@@ -201,7 +201,7 @@ export function herd(
         const { root, bones } = a,
           pos = root.position,
           d = pos.distanceTo(p)
-        root.visible = d < 38
+        root.visible = !root.userData.taken && d < 38
         if (!root.visible) continue
         if (root.userData.dead) {
           a.fall = Math.min(1, a.fall + dt * 1.8)

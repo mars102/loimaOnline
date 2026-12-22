@@ -428,7 +428,8 @@ export function createWildlife(
       const { root, home, bird, limbs } = a
       const pos = root.position
       const nearby = p.distanceToSquared(pos) < (bird ? 24 : 29) ** 2
-      root.visible = nearby && (!a.partridge || a.dead || a.rush > 0 || a.speed > 0)
+      root.visible =
+        !root.userData.taken && nearby && (!a.partridge || a.dead || a.rush > 0 || a.speed > 0)
       if (a.dead) {
         if (a.fall >= 1.55) continue
         a.fall += dt

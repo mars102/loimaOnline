@@ -214,6 +214,7 @@ export function createPack(
     const first = waveSizes.slice(0, wave - 1).reduce((sum, n) => sum + n, 0)
     for (let i = 0; i < waveSizes[wave - 1]; i++) {
       const w = wolves[first + i]
+      if (w.g.userData.dead) continue
       for (let j = 0; j < 90; j++) {
         const a = offset + i * 2.4 + j * 0.38,
           d = 13 + i * 1.7 - j * 0.08
@@ -353,6 +354,15 @@ export function createPack(
       return stage === 'saved' && time < 2.6
     },
     reset,
+    fallen(o: T.Object3D) {
+      const w = wolves.find((w) => w.g === o)
+      if (!w) return
+      w.g.visible = true
+      w.g.userData.dead = true
+      w.fall = 1
+      w.g.rotation.z = 1.52
+      w.g.position.y = ground(o.position.x, o.position.z) + 0.31
+    },
     update,
     start() {
       stage = 'waiting'

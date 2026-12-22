@@ -75,6 +75,7 @@ export function createDen(
     flash = 0
   const entry = new T.Vector3()
   function reset() {
+    body.userData.dead = false
     state = 'sleep'
     time = cooldown = flash = 0
     hp = 100
@@ -95,6 +96,7 @@ export function createDen(
     blood(point, dir, true)
     flash = 0.16
     if (!hp) {
+      body.userData.dead = true
       state = 'won'
       time = 0
     }
@@ -224,6 +226,13 @@ export function createDen(
   return {
     reset,
     update,
+    fallen() {
+      state = 'won'
+      hp = 0
+      time = 6
+      body.visible = true
+      body.userData.dead = true
+    },
     get enemyHp() {
       return hp
     },

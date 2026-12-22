@@ -314,6 +314,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
       if (mode === 'hands') gun.reload()
     },
     aim: gun.aim,
+    fallen: deer.fall,
     summon: deer.summon,
     get stag() {
       return deer.alive ? deer.root : null

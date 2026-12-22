@@ -44,6 +44,20 @@ function verifyLaunch(query) {
   )
     return app + ':' + id
 }
+const animalLimits = new Map([
+  ['Лось', 2],
+  ['Кабан', 3],
+  ['Лиса', 2],
+  ['Wolf', 12],
+  ['Forest stag', 1],
+  ['Медведь', 1],
+  ['Hare', 10],
+  ['Squirrel', 9],
+  ['Crow', 10],
+  ['Grouse', 9],
+  ['Partridge', 48],
+])
+
 function valid(data) {
   if (!data || typeof data.stag !== 'boolean') return false
   const t = data.trip
@@ -96,7 +110,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
     const old = nearby.get(player)
     if (old?.room !== room.id && summary(room).online >= capacity) return false
     if (room.id !== 'village') room.expires = now + 1800000
-    nearby.set(player, { room: room.id, sid, point, until: now + (point ? 5000 : 30000) })
+    nearby.set(player, { room: room.id, sid, point, until: now + (point ? 3200 : 30000) })
     return true
   }
   // Presence is transient. Public IDs are random and never expose VK or database IDs.
@@ -104,6 +118,8 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
     for (const [id, p] of nearby) if (p.sid === sid) nearby.delete(id)
   }
   db.exec(`CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY,name TEXT,secret TEXT UNIQUE,data TEXT,rev INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS hunts(room TEXT PRIMARY KEY,epoch TEXT UNIQUE,updated INTEGER);
+ CREATE TABLE IF NOT EXISTS game_kills(epoch TEXT,animal TEXT,x REAL,z REAL,winner INTEGER,award INTEGER,PRIMARY KEY(epoch,animal));
  CREATE TABLE IF NOT EXISTS aliases(player INTEGER PRIMARY KEY, nickname TEXT NOT NULL, vkName TEXT);
  CREATE TABLE IF NOT EXISTS vk_accounts(identity TEXT PRIMARY KEY,player INTEGER UNIQUE);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,player INTEGER,expires INTEGER);`)
@@ -281,11 +297,192 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         nearby.delete(player)
         return send(200, { name, nickname, vkName })
       }
+      if (action === 'forest' || action === 'harvest') {
+        const now = Date.now()
+        prune(now)
+        const room = rooms.get(input.room)
+        if (!room) return send(404)
+        const key = hash(room.id)
+        const visit = nearby.get(player)
+        if (action === 'harvest') {
+          if (
+            !visit?.forest ||
+            visit.sid !== sid ||
+            visit.room !== room.id ||
+            visit.forest.epoch !== input.epoch ||
+            visit.forest.until < now
+          )
+            return send(403)
+          if (typeof input.animal !== 'string' || !Number.isSafeInteger(input.rev)) return send(400)
+          db.exec('BEGIN IMMEDIATE')
+          try {
+            const hit = db
+              .prepare('SELECT * FROM game_kills WHERE epoch=? AND animal=?')
+              .get(input.epoch, input.animal)
+            const account = db.prepare('SELECT data,rev FROM players WHERE id=?').get(player)
+            if (!hit || Math.hypot(hit.x - visit.forest.x, hit.z - visit.forest.z) > 3.5) {
+              db.exec('ROLLBACK')
+              return send(403)
+            }
+            const pelt = !/^(Crow|Partridge|Grouse):/.test(hit.animal)
+            if (hit.winner !== null) {
+              db.exec('ROLLBACK')
+              if (hit.winner === player && input.rev + 1 === hit.award && account.rev === hit.award)
+                return send(200, { rev: hit.award, pelt })
+              return send(409)
+            }
+            if (account.rev !== input.rev) {
+              db.exec('ROLLBACK')
+              return send(412)
+            }
+            const data = JSON.parse(account.data)
+            const trip = (data.trip ??= { item: 'empty', cans: 0, eaten: 0 })
+            trip.meat = (trip.meat ?? 0) + 1
+            if (pelt) trip.pelts = (trip.pelts ?? 0) + 1
+            if (!valid(data)) {
+              db.exec('ROLLBACK')
+              return send(400)
+            }
+            const rev = account.rev + 1
+            db.prepare('UPDATE game_kills SET winner=?,award=? WHERE epoch=? AND animal=?').run(
+              player,
+              rev,
+              input.epoch,
+              input.animal,
+            )
+            db.prepare('UPDATE players SET data=?,rev=? WHERE id=?').run(
+              JSON.stringify(data),
+              rev,
+              player,
+            )
+            db.exec('COMMIT')
+            room.kills = undefined
+            return send(200, { rev, pelt })
+          } catch (e) {
+            db.exec('ROLLBACK')
+            throw e
+          }
+        }
+        const { x, z, yaw, dead = [], live = [] } = input
+        if (
+          ![x, z, yaw].every(Number.isFinite) ||
+          Math.abs(x) > 120 ||
+          z < -120 ||
+          z > 290 ||
+          !Array.isArray(dead) ||
+          !Array.isArray(live) ||
+          dead.length > 24 ||
+          live.length > 36
+        )
+          return send(400)
+        const previous = db.prepare('SELECT epoch,updated FROM hunts WHERE room=?').get(key)
+        const expired = !previous || previous.updated < now - 1800000
+        if (input.epoch && (expired || input.epoch !== previous.epoch)) return send(410)
+        if (!enter(room, player, sid, null)) return send(409)
+        const epoch = expired ? token() : previous.epoch
+        if (expired) {
+          db.prepare(
+            'DELETE FROM game_kills WHERE epoch IN (SELECT epoch FROM hunts WHERE updated<?)',
+          ).run(now - 1800000)
+          db.prepare('DELETE FROM hunts WHERE updated<?').run(now - 1800000)
+          room.kills = undefined
+          room.live = new Map()
+        }
+        if (expired || now - previous.updated > 10000)
+          db.prepare('INSERT OR REPLACE INTO hunts VALUES(?,?,?)').run(key, epoch, now)
+        const name = db.prepare('SELECT name FROM players WHERE id=?').get(player).name
+        const id = visit?.forest?.epoch === epoch ? visit.forest.id : token()
+        const until = now + 3200
+        const member = nearby.get(player)
+        member.until = until
+        member.forest = { x, z, yaw, id, name, until, epoch }
+        const validAnimal = (a) => {
+          if (
+            !a ||
+            typeof a.id !== 'string' ||
+            !Number.isFinite(a.x) ||
+            !Number.isFinite(a.z) ||
+            Math.abs(a.x) > 140 ||
+            a.z < -140 ||
+            a.z > 300
+          )
+            return false
+          const [kind, index] = a.id.split(':')
+          return (
+            animalLimits.has(kind) &&
+            a.id === kind + ':' + Number(index) &&
+            Number.isInteger(+index) &&
+            +index >= 0 &&
+            +index < animalLimits.get(kind)
+          )
+        }
+        room.live ??= new Map()
+        if (input.epoch === epoch) {
+          for (const a of dead)
+            if (validAnimal(a) && Math.hypot(a.x - x, a.z - z) < 105) {
+              db.prepare('INSERT OR IGNORE INTO game_kills(epoch,animal,x,z) VALUES(?,?,?,?)').run(
+                epoch,
+                a.id,
+                a.x,
+                a.z,
+              )
+              room.kills = undefined
+              room.live.delete(a.id)
+            }
+        }
+        const kills = (room.kills ??= db
+          .prepare(
+            'SELECT animal AS id,x,z,winner IS NOT NULL AS taken FROM game_kills WHERE epoch=?',
+          )
+          .all(epoch))
+        const gone = new Set(kills.map((k) => k.id))
+        // One nearby observer publishes motion until it stops reporting this animal.
+        for (const a of live) {
+          if (
+            !validAnimal(a) ||
+            gone.has(a.id) ||
+            !Number.isFinite(a.yaw) ||
+            !Number.isFinite(a.y) ||
+            Math.abs(a.y) > 60 ||
+            Math.hypot(x - a.x, z - a.z) > 45
+          )
+            continue
+          const last = room.live.get(a.id)
+          if (!last || last.owner === id || last.until < now)
+            room.live.set(a.id, {
+              owner: id,
+              until: now + 950,
+              pose: { id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw },
+            })
+        }
+        const poses = [...room.live.values()]
+          .filter(
+            (r) => r.owner !== id && r.until > now && Math.hypot(x - r.pose.x, z - r.pose.z) < 42,
+          )
+          .map((r) => r.pose)
+        const players = [...nearby.values()]
+          .filter(
+            (p) =>
+              p.forest?.epoch === epoch &&
+              p.sid !== sid &&
+              Math.hypot(p.forest.x - x, p.forest.z - z) < 36,
+          )
+          .map(({ forest: { x, z, yaw, name, id } }) => ({ x, z, yaw, name, id }))
+        // Kills are append-only for the epoch and each can be claimed once.
+        const revision = kills.reduce((n, k) => n + 1 + k.taken, 0)
+        return send(200, {
+          epoch,
+          revision,
+          kills: input.revision === revision && input.epoch === epoch ? [] : kills,
+          poses,
+          players,
+        })
+      }
       if (action === 'nearby') {
         const now = Date.now()
         prune(now)
         if (input.leave === true) {
-          forget(sid)
+          if (!nearby.get(player)?.forest) forget(sid)
           return send(200, [])
         }
         const { x, z, yaw } = input

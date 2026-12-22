@@ -3,7 +3,7 @@ import { nearby, profile, type Neighbor } from '../stores/profile'
 import { winterPerson } from '../entities/WinterPerson'
 import { walkingHeight } from '../world/village/terrain'
 
-function avatar(group: T.Group) {
+export function avatar(group: T.Group, height = walkingHeight) {
   const model = winterPerson(group, 'Сосед', 0, 0x236670, 0xd18d37)
   const canvas = document.createElement('canvas')
   canvas.width = 512
@@ -14,7 +14,12 @@ function avatar(group: T.Group) {
   const label = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false, transparent: true }))
   label.position.y = 2.14
   model.body.add(label)
-  let name = ''
+  let name = '',
+    identity = '',
+    received = 0,
+    previous: Neighbor | undefined
+  const velocity = new T.Vector3(),
+    last = new T.Vector3()
   const goal = new T.Vector3()
   return {
     body: model.body,
@@ -32,22 +37,82 @@ function avatar(group: T.Group) {
         label.scale.set(2.94, 0.415, 1)
         map.needsUpdate = true
       }
-      goal.set(p.x, walkingHeight(p.x, p.z), p.z)
-      const distance = model.body.position.distanceTo(goal)
-      model.body.position.lerp(goal, distance > 6 ? 1 : 1 - Math.exp(-dt * 7))
-      model.body.rotation.y = p.yaw + Math.PI
-      const swing = distance > 0.08 ? Math.sin(performance.now() * 0.012) * 0.43 : 0
+      goal.set(p.x, height(p.x, p.z), p.z)
+      const now = performance.now()
+      const snap =
+        identity !== p.id ||
+        model.body.position.distanceToSquared(goal) > 36 ||
+        now - received > 1200
+      if (snap) {
+        identity = p.id
+        model.body.position.copy(goal)
+        model.body.rotation.y = p.yaw + Math.PI
+        velocity.set(0, 0, 0)
+      }
+      if (snap || previous !== p) {
+        const interval = now - received
+        if (!snap && interval > 50) {
+          velocity
+            .subVectors(goal, last)
+            .multiplyScalar(1000 / interval)
+            .clampLength(0, 9)
+          if (goal.distanceToSquared(last) < 0.0004) velocity.set(0, 0, 0)
+        }
+        previous = p
+        received = now
+        last.copy(goal)
+      }
+      // Predict only a fraction of a packet interval, then settle on the last known point.
+      const age = now - received
+      goal.addScaledVector(
+        velocity,
+        Math.min(age, 120) * 0.001 * Math.max(0, 1 - Math.max(0, age - 180) / 160),
+      )
+      const blend = 1 - Math.exp(-dt * 13)
+      model.body.position.lerp(goal, blend)
+      const delta = p.yaw + Math.PI - model.body.rotation.y
+      model.body.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * blend
+      const swing = age < 360 && velocity.lengthSq() > 0.02 ? Math.sin(now * 0.012) * 0.43 : 0
       model.legs[0].rotation.x = model.arm.rotation.x = swing
       model.legs[1].rotation.x = model.left.rotation.x = -swing
     },
   }
 }
 
-export function villagePresence(scene: T.Scene) {
+export function remotePlayers(scene: T.Scene, height = walkingHeight) {
   const group = new T.Group()
   scene.add(group)
   const pool: ReturnType<typeof avatar>[] = []
   const visible = new Map<string, ReturnType<typeof avatar>>()
+  group.visible = false
+  return {
+    group,
+    draw(list: Neighbor[], position: T.Vector3, dt: number) {
+      for (const [id, a] of visible)
+        if (!list.some((p) => p.id === id)) {
+          a.body.visible = false
+          pool.push(a)
+          visible.delete(id)
+        }
+      group.visible = list.length > 0
+      for (const p of list) {
+        let a = visible.get(p.id)
+        if (!a) {
+          a = pool.pop() ?? avatar(group, height)
+          a.body.visible = true
+          a.body.position.set(p.x, height(p.x, p.z), p.z)
+          visible.set(p.id, a)
+        }
+        a.update(p, dt)
+        const pos = a.body.position
+        a.body.visible = Math.hypot(pos.x - position.x, pos.z - position.z) > 0.65
+      }
+    },
+  }
+}
+export function villagePresence(scene: T.Scene) {
+  const { group, draw } = remotePlayers(scene)
+  let retry = 0
   let last = -Infinity,
     received = 0,
     busy = false,
@@ -71,7 +136,7 @@ export function villagePresence(scene: T.Scene) {
   return {
     group,
     update(now: number, dt: number, enabled: boolean, camera: T.PerspectiveCamera) {
-      const previous = visible.size
+      const previous = group.visible
       if (room !== profile.room) {
         room = profile.room
         version++
@@ -79,7 +144,7 @@ export function villagePresence(scene: T.Scene) {
         last = -Infinity
       }
       if (!enabled || !profile.visible || !profile.name || document.hidden) leave()
-      else if (!busy && now - last > 650) {
+      else if (!busy && now - last > 160 + retry) {
         joined = true
         busy = true
         last = now
@@ -88,6 +153,7 @@ export function villagePresence(scene: T.Scene) {
         void nearby({ x, z, yaw: camera.rotation.y })
           .then((players) => {
             if (version !== generation) return
+            retry = 0
             list = players
             received = performance.now()
             profile.network = 'В селе рядом · ' + players.length
@@ -99,33 +165,16 @@ export function villagePresence(scene: T.Scene) {
               profile.network = error.message === '409' ? 'Сервер заполнен' : 'Сервер закрыт'
               return
             }
+            retry = Math.min(3000, retry * 2 + 250)
             profile.network = 'Нет связи с игроками'
           })
           .finally(() => {
             busy = false
           })
       }
-      if (now - received > 5000) list = []
-      for (const [id, a] of visible)
-        if (!list.some((p) => p.id === id)) {
-          a.body.visible = false
-          pool.push(a)
-          visible.delete(id)
-        }
-      group.visible = list.length > 0
-      for (const p of list) {
-        let a = visible.get(p.id)
-        if (!a) {
-          a = pool.pop() ?? avatar(group)
-          a.body.visible = true
-          a.body.position.set(p.x, walkingHeight(p.x, p.z), p.z)
-          visible.set(p.id, a)
-        }
-        a.update(p, dt)
-        const pos = a.body.position
-        a.body.visible = Math.hypot(pos.x - camera.position.x, pos.z - camera.position.z) > 0.65
-      }
-      return previous > 0 || visible.size > 0
+      if (now - received > 2500) list = []
+      draw(list, camera.position, dt)
+      return previous || list.length > 0
     },
   }
 }

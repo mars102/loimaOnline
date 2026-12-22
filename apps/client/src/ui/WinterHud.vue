@@ -160,12 +160,16 @@ function toggleVisibility() {
           </div>
           <button v-if="profile.name" @click="editing = true">Имя</button>
           <div v-if="profile.name" class="privacy">
-            <button :aria-pressed="profile.visible" @click="toggleVisibility">
+            <button
+              v-if="!session.forest"
+              :aria-pressed="profile.visible"
+              @click="toggleVisibility"
+            >
               {{ profile.visible ? 'Скрыться' : 'Показаться в селе' }}
             </button>
             <small>{{
               profile.visible
-                ? session.forest || session.insideShop
+                ? session.insideShop
                   ? 'Видимость только на улице'
                   : profile.network || 'Подключение…'
                 : profile.network || 'Скрыт · другим будут видны персонаж и имя'

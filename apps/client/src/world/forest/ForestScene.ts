@@ -1,3 +1,5 @@
+import { forestNetwork } from './ForestNetwork'
+import { profile } from '../../stores/profile'
 import { encounters, atHut } from './Encounters'
 import { herd } from './Herd'
 import { Survival } from '../../systems/Survival'
@@ -275,8 +277,22 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     elapsed = 0
   const dressed = new Set<T.Object3D>()
   const gameAnimals = herd(scene, ground, free)
+  const network = forestNetwork(
+    scene,
+    ground,
+    hunt,
+    dressed,
+    (o) => {
+      if (o.name === 'Wolf') pack.fallen(o)
+      else if (o.name === 'Медведь') den.fallen()
+      else if (o.name === 'Forest stag') range.fallen()
+      else if (!gameAnimals.hit(o)) wildlife.hit(o, new T.Vector3())
+    },
+    (message) => life.tell(message),
+  )
   const parked = new T.Vector3()
   function stop() {
+    network.reset(false)
     events.reset()
     hunt.returnToVillage()
     reply = ''
@@ -325,6 +341,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     flask.forEach((o) => (o.visible = true))
     elapsed = 0
     dressed.clear()
+    network.reset(profile.visible && !!profile.name)
     sky.intensity = software ? 1.65 : 0.94
     spray?.reset()
     prints?.reset()
@@ -370,6 +387,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   ) {
     const p = camera.position,
       b = bike.position
+    network.update(camera, dt)
     elapsed += dt
     sip = Math.max(0, sip - dt)
     cup.visible = sip > 0 && !inside && !plunge && !riding && !den.active && !pack.active
@@ -550,9 +568,11 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           )
         : undefined
     if (action && carcass) {
-      dressed.add(carcass)
-      hunt.collect(['Crow', 'Grouse', 'Partridge'].includes(carcass.name) ? 'meat' : 'pelt')
-      life.tell('Добыча в рюкзаке · Продай в лавке')
+      if (!network.collect(carcass)) {
+        dressed.add(carcass)
+        hunt.collect(['Crow', 'Grouse', 'Partridge'].includes(carcass.name) ? 'meat' : 'pelt')
+        life.tell('Добыча в рюкзаке · Продай в лавке')
+      }
       action = false
     }
     const canGather =

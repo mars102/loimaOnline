@@ -241,3 +241,47 @@ export async function enterRoom(input: { room: string } | { name: string; privat
   profile.network = ''
   profile.visible = true
 }
+
+export type AnimalPoint = { id: string; x: number; z: number }
+export type Pose = AnimalPoint & { yaw: number; y: number }
+export type ForestSnapshot = {
+  epoch: string
+  revision: number
+  kills: (AnimalPoint & { taken: number })[]
+  poses: Pose[]
+  players: Neighbor[]
+}
+export function forestSync(input: {
+  epoch: string
+  x: number
+  z: number
+  yaw: number
+  revision: number
+  dead: AnimalPoint[]
+  live: Pose[]
+}) {
+  return request<ForestSnapshot>('forest', { ...input, room: profile.room })
+}
+export async function harvest(epoch: string, animal: string, credit: (pelt: boolean) => void) {
+  if (!current || conflict) throw new Error('conflict')
+  if (sending || dirty) {
+    void flush()
+    throw new Error('busy')
+  }
+  sending = true
+  try {
+    // Keep the original revision across retries. A lost response must
+    // never turn a second click into a second inventory increment.
+    const input = { room: profile.room, epoch, animal, rev: current.rev }
+    const claim = () => request<{ pelt: boolean; rev: number }>('harvest', input)
+    const result = await claim().catch((error) => {
+      if (/^4\d\d$/.test(error.message)) throw error
+      return claim()
+    })
+    current.rev = result.rev
+    credit(result.pelt)
+  } finally {
+    sending = false
+    if (dirty) void flush()
+  }
+}
