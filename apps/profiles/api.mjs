@@ -1,0 +1,212 @@
+import { DatabaseSync } from 'node:sqlite'
+import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { Buffer } from 'node:buffer'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from 'node:http'
+import { URL, URLSearchParams } from 'node:url'
+import process from 'node:process'
+const token = () => randomBytes(24).toString('base64url')
+const hash = (value) => createHash('sha256').update(value).digest('hex')
+
+function verifyLaunch(query) {
+  const app = process.env.VK_APP_ID,
+    secret = process.env.VK_APP_SECRET
+  if (!app || !secret || typeof query !== 'string') return
+  const params = new URLSearchParams(query)
+  const signed = params.has('vk_app_id')
+  const id = params.get(signed ? 'vk_user_id' : 'viewer_id')
+  if (!/^[1-9]\d{0,18}$/.test(id) || params.get(signed ? 'vk_app_id' : 'api_id') !== app) return
+  let expected, proof
+  if (signed) {
+    const timestamp = Number(params.get('vk_ts'))
+    if (!Number.isSafeInteger(timestamp) || Math.abs(timestamp - Date.now() / 1000) > 600) return
+    const fields = new URLSearchParams()
+    for (const [key, value] of params)
+      if (key.startsWith('vk_')) {
+        if (fields.has(key)) return
+        fields.set(key, value)
+      }
+    fields.sort()
+    expected = createHmac('sha256', secret).update(fields.toString()).digest('base64url')
+    proof = params.get('sign')
+  } else {
+    if (process.env.VK_GAME_AUTH !== '1') return
+    expected = createHash('md5').update([app, id, secret].join('_')).digest('hex')
+    proof = params.get('auth_key')
+  }
+  if (
+    proof &&
+    Buffer.byteLength(proof) === expected.length &&
+    timingSafeEqual(Buffer.from(proof), Buffer.from(expected))
+  )
+    return app + ':' + id
+}
+function valid(data) {
+  if (!data || typeof data.stag !== 'boolean') return false
+  const t = data.trip
+  if (t === null) return true
+  const count = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 100000000
+  return (
+    ['empty', 'call', 'bottle'].includes(t.item) &&
+    count(t.cans) &&
+    t.cans <= 99 &&
+    count(t.eaten) &&
+    t.eaten <= t.cans &&
+    [t.earnings, t.meat, t.pelts, t.fish, ...Object.values(t.catchCounts ?? {})].every(
+      (v) => v === undefined || count(v),
+    ) &&
+    [t.owned, t.worn].every(
+      (list) =>
+        list === undefined ||
+        (Array.isArray(list) && list.every((v) => ['Шуба', 'Варежки', 'Носки'].includes(v))),
+    )
+  )
+}
+
+export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production = false) {
+  const db = new DatabaseSync(file)
+  db.exec(`CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY,name TEXT,secret TEXT UNIQUE,data TEXT,rev INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS vk_accounts(identity TEXT PRIMARY KEY,player INTEGER UNIQUE);
+ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,player INTEGER,expires INTEGER);`)
+  return async function api(req, res, next) {
+    if (!req.url.startsWith('/api/')) return next?.() ?? undefined
+    const send = (status, body = {}) => {
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(body))
+    }
+    try {
+      if (
+        req.method !== 'POST' ||
+        req.headers['content-type'] !== 'application/json' ||
+        req.headers['x-loima'] !== '1'
+      )
+        return send(403)
+      if (
+        !production &&
+        req.headers.origin &&
+        new URL(req.headers.origin).host !== req.headers.host
+      )
+        return send(403)
+      if (
+        production &&
+        (req.headers.origin !== 'https://' + req.headers.host ||
+          req.headers['x-forwarded-proto'] !== 'https')
+      )
+        return send(403)
+      let size = 0
+      const chunks = []
+      for await (const chunk of req) {
+        size += chunk.length
+        if (size > 8192) return send(413)
+        chunks.push(chunk)
+      }
+      const input = JSON.parse(Buffer.concat(chunks).toString())
+      const key = production ? '__Host-loima' : 'loima_dev'
+      const bearer = req.headers.authorization
+      const sid = hash(
+        bearer
+          ? bearer.replace(/^Bearer /, '')
+          : ((req.headers.cookie || '')
+              .split('; ')
+              .find((v) => v.startsWith(key + '='))
+              ?.slice(key.length + 1) ?? ''),
+      )
+      const cookie = (value) =>
+        res.setHeader(
+          'Set-Cookie',
+          key +
+            '=' +
+            value +
+            '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
+            (value ? 2592000 : 0) +
+            (production ? '; Secure' : ''),
+        )
+      const action = req.url.slice(5)
+      let player = db
+        .prepare('SELECT player FROM sessions WHERE token=? AND expires>?')
+        .get(sid, Date.now())?.player
+      let code, sessionToken
+      if (action === 'vk') {
+        const identity = verifyLaunch(input.query)
+        if (!identity) return send(401)
+        player = db.prepare('SELECT player FROM vk_accounts WHERE identity=?').get(identity)?.player
+        if (!player) {
+          db.exec('BEGIN IMMEDIATE')
+          try {
+            player = db
+              .prepare('INSERT INTO players(name,secret,data) VALUES(?,?,?)')
+              .run(
+                'Игрок ВК',
+                hash(token()),
+                JSON.stringify({ trip: null, stag: false }),
+              ).lastInsertRowid
+            db.prepare('INSERT INTO vk_accounts VALUES(?,?)').run(identity, player)
+            db.exec('COMMIT')
+          } catch (e) {
+            db.exec('ROLLBACK')
+            throw e
+          }
+        }
+        sessionToken = token()
+        db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
+        db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(
+          hash(sessionToken),
+          player,
+          Date.now() + 86400000,
+        )
+      }
+      if (action === 'register' || action === 'login' || action === 'logout') {
+        if (action === 'register') {
+          const name = String(input.name ?? '').trim()
+          if (!/^[\p{L}\p{N} _-]{2,24}$/u.test(name) || !valid(input.data)) return send(400)
+          code = token()
+          player = db
+            .prepare('INSERT INTO players(name,secret,data) VALUES(?,?,?)')
+            .run(name, hash(code), JSON.stringify(input.data)).lastInsertRowid
+        } else if (action === 'login') {
+          player = db
+            .prepare('SELECT id FROM players WHERE secret=?')
+            .get(hash(String(input.code)))?.id
+          if (!player) return send(401)
+        }
+        db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(sid, Date.now())
+        if (action === 'logout') {
+          cookie('')
+          return send(200)
+        }
+        const session = token()
+        db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(
+          hash(session),
+          player,
+          Date.now() + 2592000000,
+        )
+        cookie(session)
+      }
+      if (!player) return send(401)
+      if (action === 'save') {
+        if (!valid(input.data) || !Number.isSafeInteger(input.rev) || player !== input.id)
+          return send(400)
+        const r = db
+          .prepare('UPDATE players SET data=?,rev=rev+1 WHERE id=? AND rev=?')
+          .run(JSON.stringify(input.data), player, input.rev)
+        if (!r.changes) return send(409)
+        return send(200, { rev: input.rev + 1 })
+      }
+      if (!['register', 'login', 'me', 'vk'].includes(action)) return send(404)
+      const row = db.prepare('SELECT id,name,data,rev FROM players WHERE id=?').get(player)
+      send(200, { ...row, data: JSON.parse(row.data), code, sessionToken })
+    } catch (e) {
+      send(e instanceof SyntaxError ? 400 : 500)
+    }
+  }
+}
+if (process.env.LOIMA_DB) {
+  const api = profiles(process.env.LOIMA_DB, true)
+  createServer((req, res) =>
+    api(req, res, () => {
+      res.writeHead(404)
+      res.end()
+    }),
+  ).listen(8080)
+}

@@ -21,7 +21,7 @@ if test -d "$site" && test -n "$(ls -A "$site")"; then
 fi
 mkdir -p "$site/dist"
 cd "$site"
-cp "$stage"/{compose.yaml,loima.http,loima.https,setup.sh} .
+cp "$stage"/{api.mjs,game.conf,compose.yaml,loima.http,loima.https,setup.sh} .
 cp -R "$stage/dist/assets" "$stage/dist/licenses" dist/
 cp "$stage/dist/index.html" dist/index.next
 mv dist/index.next dist/index.html

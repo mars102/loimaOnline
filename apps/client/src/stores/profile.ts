@@ -1,0 +1,124 @@
+import { reactive } from 'vue'
+type Data = { trip: Record<string, unknown> | null; stag: boolean }
+type Player = {
+  id: number
+  name: string
+  data: Data
+  rev: number
+  code?: string
+  sessionToken?: string
+}
+let current: Player | undefined
+let sending = false,
+  dirty = false,
+  conflict = false
+const marker = 'loima.connected'
+export const profile = reactive({ name: '', status: '', ready: false, vk: false })
+function local(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function connect(value: boolean) {
+  try {
+    if (value) localStorage.setItem(marker, '1')
+    else localStorage.removeItem(marker)
+  } catch {}
+}
+async function request(action: string, input: unknown = {}): Promise<Player> {
+  const res = await fetch('/api/' + action, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Loima': '1',
+      ...(current?.sessionToken ? { Authorization: 'Bearer ' + current.sessionToken } : {}),
+    },
+    body: JSON.stringify(input),
+    keepalive: true,
+    signal: AbortSignal.timeout(6000),
+  })
+  if (!res.ok) throw new Error(String(res.status))
+  return res.json()
+}
+export async function restoreProfile() {
+  const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
+  if (params.has('vk_app_id') || params.has('viewer_id') || params.has('auth_key')) {
+    profile.vk = true
+    void import('@vkontakte/vk-bridge')
+      .then(({ default: bridge }) => bridge.send('VKWebAppInit'))
+      .catch(() => {})
+    const query = new URLSearchParams()
+    params.forEach((value, key) => {
+      if (key.startsWith('vk_') || ['sign', 'auth_key', 'api_id', 'viewer_id'].includes(key))
+        query.append(key, value)
+    })
+    try {
+      current = await request('vk', { query: query.toString() })
+      profile.name = current.name
+      profile.status = 'Прогресс загружен'
+    } catch {
+      profile.status = 'Вход ВК не удался. Игра без сохранения. Перезапустите из ВК.'
+    }
+  } else if (local(marker)) {
+    try {
+      current = await request('me')
+      profile.name = current!.name
+      profile.status = 'Прогресс загружен'
+    } catch {
+      profile.status = 'Профиль недоступен. Сейчас вы играете как гость.'
+    }
+  }
+  profile.ready = true
+}
+export function readProgress(stag = false) {
+  if (!current && profile.vk) return null
+  if (!current) return local(stag ? 'loima.achievement.stag' : 'loima.trip.v2')
+  return stag ? (current.data.stag ? '1' : null) : JSON.stringify(current.data.trip)
+}
+export async function account(action: 'register' | 'login' | 'logout', value: string) {
+  const input =
+    action === 'register'
+      ? {
+          name: value,
+          data: { trip: JSON.parse(readProgress() || 'null'), stag: readProgress(true) === '1' },
+        }
+      : { code: value }
+  const result = await request(action, input)
+  connect(action !== 'logout')
+  return result.code
+}
+async function flush() {
+  if (!current || sending || conflict || !dirty) return
+  sending = true
+  dirty = false
+  profile.status = 'Сохранение…'
+  try {
+    const { rev } = await request('save', { id: current.id, rev: current.rev, data: current.data })
+    current.rev = rev
+    profile.status = 'Сохранено'
+  } catch (e) {
+    conflict = e instanceof Error && ['409', '401', '400'].includes(e.message)
+    dirty = true
+    profile.status = conflict
+      ? 'Сохранение остановлено. Проверьте профиль и обновите страницу.'
+      : 'Нет связи. Повторим сохранение через 10 секунд.'
+    sending = false
+    if (!conflict) setTimeout(flush, 10000)
+    return
+  }
+  sending = false
+  if (dirty) void flush()
+}
+export function writeProgress(value: string, stag = false) {
+  if (!current) {
+    if (profile.vk) return
+    localStorage.setItem(stag ? 'loima.achievement.stag' : 'loima.trip.v2', value)
+    return
+  }
+  if (stag) current.data.stag = true
+  else current.data.trip = JSON.parse(value)
+  dirty = true
+  void flush()
+}

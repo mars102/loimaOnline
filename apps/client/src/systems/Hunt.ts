@@ -1,3 +1,4 @@
+import { readProgress, writeProgress } from '../stores/profile'
 import { outdoorAudio } from './MovementAudio'
 export const bottlePrice = 350
 export const canPrice = 75
@@ -69,7 +70,7 @@ export class Hunt {
     this.persistent = persistent
     if (!persistent) return
     try {
-      const data = JSON.parse(localStorage.getItem('loima.trip.v2') || 'null')
+      const data = JSON.parse(readProgress() || 'null')
       if (
         data &&
         ['empty', 'bottle', 'call'].includes(data.item) &&
@@ -104,8 +105,7 @@ export class Hunt {
   private save() {
     if (!this.persistent) return
     try {
-      localStorage.setItem(
-        'loima.trip.v2',
+      writeProgress(
         JSON.stringify({
           fish: this.fish,
           catchCounts: this.catchCounts,

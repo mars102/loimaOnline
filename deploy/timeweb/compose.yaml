@@ -1,11 +1,28 @@
 name: loima-online
+volumes:
+  profile-data:
 services:
+  profiles:
+    image: node:24-alpine
+    restart: unless-stopped
+    command: ["node", "/app/api.mjs"]
+    environment:
+      VK_APP_ID: ${VK_APP_ID:-}
+      VK_APP_SECRET: ${VK_APP_SECRET:-}
+      VK_GAME_AUTH: ${VK_GAME_AUTH:-0}
+      LOIMA_DB: /data/players.sqlite
+    volumes:
+      - ./api.mjs:/app/api.mjs:ro
+      - profile-data:/data
+    networks: [default]
   game:
     image: nginx:stable-alpine
     restart: unless-stopped
     volumes:
+      - ./game.conf:/etc/nginx/conf.d/default.conf:ro
       - ./dist:/usr/share/nginx/html:ro
     networks:
+      default: {}
       proxy:
         aliases:
           - loima-web

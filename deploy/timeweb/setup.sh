@@ -35,9 +35,9 @@ nginx_cmd -t
 case "${1:-}" in
   http)
     test -s dist/index.html
-    docker compose up -d
+    docker compose up -d --force-recreate profiles game
     docker compose exec -T game nginx -t
-    if [[ -e "$conf" ]] && grep -q ssl_certificate "$conf"; then check_site https; else install_site http; fi
+    if [[ -e "$conf" ]] && grep -q ssl_certificate "$conf"; then install_site https; else install_site http; fi
     echo 'Loima OK'
     ;;
   https)

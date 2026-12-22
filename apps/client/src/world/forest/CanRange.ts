@@ -1,3 +1,4 @@
+import { readProgress, writeProgress } from '../../stores/profile'
 import { shotgunAudio, type ShotgunCue } from '../../systems/ShotgunAudio'
 import { createStag } from '../../entities/Stag'
 import { doubleBarrel } from '../../entities/DoubleBarrel'
@@ -183,9 +184,9 @@ export function createRange(scene: T.Scene, x: number, z: number) {
   let notice = 0,
     refresh = 0
   let earned = false
-  const key = 'loima.achievement.stag'
+
   try {
-    earned = localStorage.getItem(key) === '1'
+    earned = readProgress(true) === '1'
   } catch {
     /* Storage may be disabled. */
   }
@@ -241,7 +242,7 @@ export function createRange(scene: T.Scene, x: number, z: number) {
     notice = 5
     earned = true
     try {
-      localStorage.setItem(key, '1')
+      writeProgress('1', true)
     } catch {
       /* Keep the award in memory. */
     }

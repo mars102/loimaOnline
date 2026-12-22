@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue'
+import { profile, restoreProfile } from './stores/profile'
 import LoadingScreen from './ui/LoadingScreen.vue'
 import ShopCounter from './ui/ShopCounter.vue'
 import WinterHud from './ui/WinterHud.vue'
@@ -22,9 +23,10 @@ function play() {
 }
 onMounted(async () => {
   try {
+    await restoreProfile()
     game.value = await loadGame()
     session.stage = 'ready'
-    if (session.requested) play()
+    if (session.requested && !(profile.vk && !profile.name)) play()
   } catch (error) {
     console.error(error)
     session.stage = 'failed'
@@ -37,6 +39,23 @@ onMounted(async () => {
   <output v-if="session.monitor && session.stage === 'playing'" id="perf">{{
     session.metrics
   }}</output>
+  <output
+    v-if="(profile.name || profile.vk) && session.stage === 'playing'"
+    style="
+      position: fixed;
+      top: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      pointer-events: none;
+      background: #142b26cc;
+      color: white;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 6px;
+    "
+    >{{ profile.name }} · {{ profile.status }}</output
+  >
   <div class="vignette"></div>
   <header>
     <div class="brand">
