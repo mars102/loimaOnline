@@ -273,6 +273,11 @@ export function createCamp(
       return false
     }
     wood -= 3
+    place(x, z)
+    notice('Костёр горит · Потрачено 3 полена')
+    return true
+  }
+  function place(x: number, z: number) {
     if (!fires[count]) {
       blaze.visible = true
       const fire = camp.clone()
@@ -282,8 +287,6 @@ export function createCamp(
     const fire = fires[count++]
     fire.position.set(x, 0.12, z)
     fire.visible = true
-    notice('Костёр горит · Потрачено 3 полена')
-    return true
   }
   function update(dt: number) {
     time += dt
@@ -323,6 +326,20 @@ export function createCamp(
     nearby,
     interact,
     build,
+    get newest() {
+      const { x, z } = fires[count - 1].position
+      return { x, z }
+    },
+    sync(points: { x: number; z: number }[]) {
+      if (
+        count === points.length &&
+        points.every((p, i) => fires[i].position.x === p.x && fires[i].position.z === p.z)
+      )
+        return
+      for (const f of fires) f.visible = false
+      count = 0
+      for (const p of points) place(p.x, p.z)
+    },
     reset,
     update,
     mark,

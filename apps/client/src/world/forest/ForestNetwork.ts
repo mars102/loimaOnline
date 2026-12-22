@@ -1,3 +1,5 @@
+import { rigMotion } from './RigMotion'
+import { spatialSound } from '../../systems/MovementAudio'
 import * as T from 'three'
 import { remotePlayers } from '../../core/Nearby'
 import {
@@ -20,6 +22,8 @@ export function forestNetwork(
   dressed: Set<T.Object3D>,
   onDeath: (o: T.Object3D) => void,
   tell: (message: string) => void,
+  syncFires: (points: { x: number; z: number }[]) => void,
+  remoteShot: (ctx: AudioContext, output: AudioNode) => void,
 ) {
   const ids = new Map<T.Object3D, string>()
   const counts = new Map<string, number>()
@@ -54,8 +58,12 @@ export function forestNetwork(
     last = -Infinity,
     busy = false,
     picking = false
-  let call: { x: number; z: number; bearing: number } | undefined,
-    shot = false
+  let call: { x: number; z: number; bearing: number } | undefined
+  const motion = rigMotion()
+  let heard: number | undefined
+  let serial = 0
+  const shots: number[] = []
+  const fires: { x: number; z: number }[] = []
   let command: VehicleCommand | undefined
   let snapshot: ForestSnapshot | undefined
   const kills = new Map<string, ForestSnapshot['kills'][number]>()
@@ -65,7 +73,9 @@ export function forestNetwork(
     active = online
     command = undefined
     call = undefined
-    shot = false
+    shots.length = fires.length = 0
+    motion.reset()
+    heard = undefined
     version++
     last = -Infinity
     epoch = ''
@@ -92,7 +102,7 @@ export function forestNetwork(
       snapshot = undefined
       poses.clear()
     }
-    const publish = !busy && now - last > 210 + retry
+    const publish = !busy && now - last > (snapshot?.vehicle?.driver ? 75 : 165) + retry
     const dead: AnimalPoint[] = [],
       live: Pose[] = []
     for (const [o, id] of ids) {
@@ -131,14 +141,20 @@ export function forestNetwork(
       }
     }
     const neighbors = snapshot?.players ?? []
-    draw(neighbors, p, dt, snapshot?.vehicle ? { state: snapshot.vehicle, bike, sled } : undefined)
+    draw(
+      neighbors,
+      p,
+      dt,
+      camera.rotation.y,
+      snapshot?.vehicle ? { state: snapshot.vehicle, bike, sled } : undefined,
+    )
     if (!publish) return
     busy = true
     last = now
     const generation = version
     const sentCall = call
-    const sentShot = shot
-    shot = false
+    const sentShot = shots[0],
+      fire = fires[0]
     const sent = command
     void forestSync({
       vehicle: {
@@ -149,7 +165,10 @@ export function forestNetwork(
         speed,
       },
       call,
-      shot: sentShot,
+      shot: !!sentShot,
+      shotId: sentShot,
+      fire,
+      heard,
       sheltered,
       epoch,
       revision: snapshot?.revision ?? -1,
@@ -164,6 +183,13 @@ export function forestNetwork(
         received = performance.now()
         retry = 0
         snapshot = data
+        if (data.vehicle && Number.isFinite(data.now)) motion.push(data.vehicle, data.now, received)
+        if (sentShot) shots.shift()
+        if (fire) fires.shift()
+        if (!fires.length && data.fires) syncFires(data.fires)
+        heard = data.heard
+        for (const report of data.reports ?? [])
+          spatialSound(report.x - p.x, report.z - p.z, camera.rotation.y, remoteShot)
         if (sent === command) command = undefined
         if (data.vehicle?.error) tell(data.vehicle.error)
         if (call === sentCall) call = undefined
@@ -224,6 +250,18 @@ export function forestNetwork(
   return {
     reset,
     update,
+    pose() {
+      const now = performance.now()
+      return snapshot?.vehicle?.driver
+        ? motion.sample(now, snapshot.now + now - received)
+        : undefined
+    },
+    fire(point: { x: number; z: number }) {
+      if (active) {
+        fires.push(point)
+        last = -Infinity
+      }
+    },
     get vehicle() {
       return snapshot?.vehicle
     },
@@ -251,7 +289,7 @@ export function forestNetwork(
       return true
     },
     shot() {
-      shot = true
+      if (active) shots.push(++serial)
       last = -Infinity
     },
   }

@@ -325,6 +325,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       else if (!gameAnimals.hit(o)) wildlife.hit(o, new T.Vector3())
     },
     (message) => life.tell(message),
+    camp.sync,
+    range.remoteShot,
   )
   const parked = new T.Vector3()
   function stop() {
@@ -443,14 +445,19 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     if (network.online) {
       if (v) {
         attached = v.attached
-        if (v.seat !== 'drive' || !riding || Math.hypot(b.x - v.x, b.z - v.z) > 5) {
+        const target = v.seat === 'drive' ? v : (network.pose() ?? v)
+        if (
+          v.seat !== 'drive' ||
+          !riding ||
+          Math.hypot(b.x - v.x, b.z - v.z) > Math.max(7, Math.abs(speed) * 1.1)
+        ) {
           const blend =
-            (!riding && v.seat === 'drive') || Math.hypot(b.x - v.x, b.z - v.z) > 5
+            (!riding && v.seat === 'drive') || Math.hypot(b.x - target.x, b.z - target.z) > 7
               ? 1
               : 1 - Math.exp(-16 * dt)
-          b.x += (v.x - b.x) * blend
-          b.z += (v.z - b.z) * blend
-          const turn = v.yaw - bike.rotation.y
+          b.x += (target.x - b.x) * blend
+          b.z += (target.z - b.z) * blend
+          const turn = target.yaw - bike.rotation.y
           bike.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend
         }
         if (!attached) {
@@ -825,7 +832,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return bear.fall(camera, 0)
     }
     snowfall?.(p, dt)
-    const vibration = riding ? speed * 0.00065 * Math.sin(performance.now() * 0.012) : 0
+    const vibration = riding ? speed * 0.00018 * Math.sin(performance.now() * 0.012) : 0
     const kick = branches.update(p, yaw, riding ? speed : 0, dt)
     camera.rotation.set(
       pitch +
@@ -1049,7 +1056,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       return pack.active || den.active
     },
     build(camera: T.PerspectiveCamera, yaw: number) {
-      return (
+      const built =
         !bear.falling &&
         !inside &&
         !passenger &&
@@ -1058,7 +1065,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
         !pack.active &&
         !den.active &&
         camp.build(camera.position, yaw)
-      )
+      if (built) network.fire(camp.newest)
+      return built
     },
     reload: range.reload,
     get holdingAxe() {
@@ -1170,6 +1178,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
       }
     },
     get engineSpeed() {
+      if (passenger && network.vehicle?.driver) return network.vehicle.speed
       return riding && !camp.broken && !events.stalled ? speed : null
     },
     get indoors() {

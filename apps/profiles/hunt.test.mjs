@@ -90,6 +90,20 @@ test('only the driver moves the rig and an occupied sled stays attached', async 
     const a = await client('Первый'),
       b = await client('Второй')
 
+    const point = { room: 'village', x: 0, z: 170, yaw: 0 }
+    const poll = async (post, data = {}) =>
+      await (await post('forest', { ...point, ...data })).json()
+    const initial = await poll(b)
+    const event = { shot: true, shotId: 2, fire: { x: 1, z: 171 }, heard: initial.heard }
+    expect((await poll(a, event)).reports).toEqual([])
+    await poll(a, event)
+    const other = await poll(b, { heard: initial.heard })
+    expect(other.reports).toHaveLength(1)
+    expect(other.fires).toEqual([event.fire])
+    expect((await poll(b, { heard: other.heard })).reports).toEqual([])
+    const late = await poll(await client('Поздний'))
+    expect(late.fires).toEqual([event.fire])
+    expect(late.reports).toEqual([])
     const sync = async (post, command, z = 168) =>
       (
         await (

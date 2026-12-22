@@ -1,3 +1,4 @@
+import { spatialSound } from '../systems/MovementAudio'
 import * as T from 'three'
 import { nearby, profile, type RigState, type Neighbor } from '../stores/profile'
 import { hiker } from '../entities/Hiker'
@@ -91,6 +92,7 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
   const group = new T.Group()
   scene.add(group)
   const pool: ReturnType<typeof avatar>[] = []
+  const strides = new Map<string, number>()
   const visible = new Map<string, ReturnType<typeof avatar>>()
   group.visible = false
   return {
@@ -99,6 +101,7 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
       list: Neighbor[],
       position: T.Vector3,
       dt: number,
+      yaw: number,
       rig?: { state: RigState; bike: T.Group; sled: T.Group },
     ) {
       for (const [id, a] of visible)
@@ -106,6 +109,7 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
           a.body.visible = false
           pool.push(a)
           visible.delete(id)
+          strides.delete(id)
         }
       group.visible = list.length > 0
       for (const p of list) {
@@ -118,7 +122,26 @@ export function remotePlayers(scene: T.Scene, height = walkingHeight) {
         }
         const seat =
           rig?.state.driver === p.id ? 'drive' : rig?.state.passenger === p.id ? 'sit' : undefined
+        const beforeX = a.body.position.x,
+          beforeZ = a.body.position.z
         a.update(p, dt, seat)
+        const dx = a.body.position.x - beforeX,
+          dz = a.body.position.z - beforeZ
+        const distance = Math.hypot(dx, dz)
+        if (seat || distance > dt * 11 || !dt) strides.delete(p.id)
+        else if (distance > dt * 0.35) {
+          const stride = (strides.get(p.id) ?? 0.6) + distance
+          const length = distance > dt * 4 ? 1.82 : 1.32
+          if (stride >= length)
+            spatialSound(
+              p.x - position.x,
+              p.z - position.z,
+              yaw,
+              undefined,
+              rig ? 'snow' : 'gravel',
+            )
+          strides.set(p.id, stride % length)
+        }
         if (rig && seat) {
           const sit = seat === 'sit',
             mount = sit ? rig.sled : rig.bike
@@ -197,7 +220,7 @@ export function villagePresence(scene: T.Scene) {
           })
       }
       if (now - received > 2500) list = []
-      draw(list, camera.position, dt)
+      draw(list, camera.position, dt, camera.rotation.y)
       return previous || list.length > 0
     },
   }

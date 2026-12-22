@@ -261,6 +261,7 @@ export type Battle = {
 export type VehicleCommand = 'drive' | 'sit' | 'attach' | 'detach' | 'leave'
 export type RigPose = { x: number; z: number; yaw: number; speed: number }
 export type RigState = RigPose & {
+  stamp: number
   sx: number
   sz: number
   angle: number
@@ -271,6 +272,10 @@ export type RigState = RigPose & {
   error: string
 }
 export type ForestSnapshot = {
+  now: number
+  fires: { x: number; z: number }[]
+  reports: { seq: number; x: number; z: number }[]
+  heard: number
   vehicle: RigState
   battle: Battle | null
   epoch: string
@@ -280,6 +285,9 @@ export type ForestSnapshot = {
   players: Neighbor[]
 }
 export function forestSync(input: {
+  fire?: { x: number; z: number }
+  shotId?: number
+  heard?: number
   vehicle?: RigPose & { command?: VehicleCommand }
   call?: { x: number; z: number; bearing: number }
   shot: boolean

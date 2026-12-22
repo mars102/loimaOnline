@@ -484,6 +484,9 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
           room.kills = undefined
           room.encounter = undefined
           room.vehicle = undefined
+          room.fires = []
+          room.reports = []
+          room.reportId = 0
           room.live = new Map()
         }
         if (expired || now - previous.updated > 10000)
@@ -575,6 +578,33 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
           .filter((p) => p.forest?.epoch === epoch)
           .map((p) => p.forest)
         const vehicle = transport(room, hunters, member.forest, input, now)
+        room.fires ??= []
+        room.reportId ??= 0
+        const fire = input.fire
+        if (
+          fire &&
+          Number.isFinite(fire.x) &&
+          Number.isFinite(fire.z) &&
+          Math.hypot(fire.x - x, fire.z - z) < 3.5 &&
+          !vehicle.seat &&
+          !member.forest.sheltered &&
+          !room.fires.some((f) => Math.hypot(f.x - fire.x, f.z - fire.z) < 1.65)
+        ) {
+          room.fires.push({ x: fire.x, z: fire.z })
+          if (room.fires.length > 48) room.fires.shift()
+        }
+        room.reports = (room.reports ?? []).filter((r) => now - r.time < 1500)
+        if (
+          input.shot === true &&
+          (!input.shotId || !room.reports.some((r) => r.owner === id && r.key === input.shotId))
+        ) {
+          room.reports.push({ seq: ++room.reportId, owner: id, key: input.shotId, x, z, time: now })
+        }
+        const reports = room.reports
+          .filter(
+            (r) => r.owner !== id && r.seq > input.heard && Math.hypot(r.x - x, r.z - z) < 105,
+          )
+          .map(({ seq, x, z }) => ({ seq, x, z }))
         const players = [...nearby.values()]
           .filter(
             (p) =>
@@ -589,6 +619,10 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         return send(200, {
           epoch,
           vehicle,
+          now,
+          fires: room.fires,
+          reports,
+          heard: room.reportId,
           battle,
           revision,
           kills: input.revision === revision && input.epoch === epoch ? [] : kills,

@@ -132,6 +132,37 @@ export function movement(
   )
 }
 
+export function spatialSound(
+  dx: number,
+  dz: number,
+  yaw: number,
+  shot?: (audio: AudioContext, output: AudioNode) => void,
+  surface: Surface = 'snow',
+) {
+  if (!ctx || ctx.state !== 'running' || document.hidden) return
+  const d = Math.hypot(dx, dz),
+    limit = shot ? 105 : 18
+  if (d >= limit) return
+  const gain = ctx.createGain()
+  gain.gain.value = (1 - d / limit) / (1 + d / (shot ? 27 : 6))
+  if (ctx.createStereoPanner) {
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(1, d)
+    gain.connect(pan).connect(ctx.destination)
+  } else gain.connect(ctx.destination)
+  if (shot) shot(ctx, gain)
+  else if (bank)
+    source(
+      ctx,
+      bank,
+      offsets[surface] + Math.floor(Math.random() * 4) * 0.5,
+      0.5,
+      0.56,
+      0.95 + Math.random() * 0.15,
+      false,
+      gain,
+    )
+}
 export function branchRustle(force: number) {
   if (!ctx || !bank || ctx.state !== 'running') return
   source(ctx, bank, 4, 0.13, 0.34 * force, 1.65)

@@ -765,7 +765,13 @@ function frame(now: number) {
     if (wasForest !== inForest || (inForest && (wasInside !== forest.indoors || forest.rescuing))) {
       silenceMovement()
     } else if (inForest) {
-      movement(dt, distance, forest.indoors ? 'wood' : 'snow', forest.engineSpeed, !forest.indoors)
+      movement(
+        dt,
+        forest.passenger ? 0 : distance,
+        forest.indoors ? 'wood' : 'snow',
+        forest.engineSpeed,
+        !forest.indoors,
+      )
     } else {
       movement(
         dt,

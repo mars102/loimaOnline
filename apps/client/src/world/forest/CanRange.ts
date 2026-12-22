@@ -11,10 +11,10 @@ function sound() {
     if (context) mechanical.play(context, cue, pan)
   }
   let report: AudioBuffer | undefined
-  function play(hit: boolean) {
+  function play(hit: boolean, remote?: { ctx: AudioContext; output: AudioNode }) {
     if (typeof AudioContext === 'undefined') return
-    context ??= new AudioContext()
-    const ctx = context
+    context ??= remote?.ctx ?? new AudioContext()
+    const ctx = remote?.ctx ?? context
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
     void mechanical.decode(ctx)
     if (!report) {
@@ -55,7 +55,7 @@ function sound() {
     const source = ctx.createBufferSource()
     source.buffer = report
     source.playbackRate.value = 0.965 + Math.random() * 0.07
-    source.connect(ctx.destination)
+    source.connect(remote?.output ?? ctx.destination)
     source.start()
     if (hit)
       for (const hz of [1280, 2120, 3540]) {
@@ -312,6 +312,9 @@ export function createRange(
     )
   }
   return {
+    remoteShot(ctx: AudioContext, output: AudioNode) {
+      play(false, { ctx, output })
+    },
     reset,
     fire,
     tick,
