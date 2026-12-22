@@ -3,12 +3,14 @@ import { onMounted, shallowRef } from 'vue'
 import { profile, restoreProfile } from './stores/profile'
 import LoadingScreen from './ui/LoadingScreen.vue'
 import ShopCounter from './ui/ShopCounter.vue'
+import Phone from './ui/Phone.vue'
 import WinterHud from './ui/WinterHud.vue'
 import { displaySettings } from './stores/display'
 import { useSession } from './stores/session'
 import { unlockMovement } from './systems/MovementAudio'
 import { loadGame } from './core/AssetManager'
 const session = useSession()
+const phone = shallowRef<InstanceType<typeof Phone>>()
 displaySettings(session)
 const game = shallowRef<Awaited<ReturnType<typeof loadGame>>>()
 function play() {
@@ -49,6 +51,12 @@ onMounted(async () => {
       </div>
     </div>
     <div class="tools">
+      <Phone
+        ref="phone"
+        v-if="session.stage === 'playing' && profile.visible && profile.name"
+        :key="profile.room"
+        @open="game?.releaseControls()"
+      />
       <button
         v-if="!session.forest"
         id="villageBag"
@@ -116,6 +124,7 @@ onMounted(async () => {
   <output id="marketSpeech" aria-live="polite"></output>
   <ShopCounter v-if="session.shopping && game" :game="game" />
   <WinterHud
+    @phone="phone?.show()"
     @bag="game?.backpack($event)"
     @wear="game?.wear($event)"
     @aim="game?.aim($event)"

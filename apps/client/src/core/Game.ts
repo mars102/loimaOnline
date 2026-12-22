@@ -341,6 +341,11 @@ export function wear(name: Garment) {
   refreshInventory()
   redraw = true
 }
+export function releaseControls() {
+  keys.clear()
+  drag = null
+  document.exitPointerLock?.()
+}
 export function backpack(
   action: 'close' | 'tea' | 'cook' | 'zoom' | 'take' | 'build' | 'eat' | 'gun' | 'axe' = 'close',
 ) {
@@ -532,6 +537,7 @@ function resumeAudio() {
 document.addEventListener('pointerdown', resumeAudio, { passive: true })
 document.addEventListener('keydown', resumeAudio)
 document.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return
   if (e.code === 'F3') {
     e.preventDefault()
     if (!e.repeat) session.monitor = !session.monitor
@@ -586,10 +592,6 @@ document.addEventListener('keydown', (e) => {
     }
     if (e.code === 'Space' && session.shooting) {
       if (!e.repeat) fire()
-      return
-    }
-    if (e.code === 'KeyQ' && inForest) {
-      if (!e.repeat) leaveForest()
       return
     }
     if (e.code === 'KeyE' && inForest) {

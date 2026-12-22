@@ -167,16 +167,16 @@ export function villagePresence(scene: T.Scene) {
     version = 0
   let list: Neighbor[] = []
   let room = profile.room
-  function leave() {
+  function leave(away = false) {
     if (!joined) return
     joined = false
     version++
     list = []
     last = -Infinity
     group.visible = false
-    void nearby({ leave: true }).catch(() => {})
+    void nearby(away ? { away: true } : { leave: true }).catch(() => {})
   }
-  window.addEventListener('pagehide', leave)
+  window.addEventListener('pagehide', () => leave())
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) leave()
   })
@@ -190,7 +190,8 @@ export function villagePresence(scene: T.Scene) {
         list = []
         last = -Infinity
       }
-      if (!enabled || !profile.visible || !profile.name || document.hidden) leave()
+      if (!profile.visible || !profile.name || document.hidden) leave()
+      else if (!enabled) leave(true)
       else if (!busy && now - last > 160 + retry) {
         joined = true
         busy = true

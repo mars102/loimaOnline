@@ -139,9 +139,11 @@ export function winter(
   for (let z = -102; z < 102 + forestStartZ; z += 0.85) {
     if (clearing(0, z)) continue
     for (const side of [-1, 1]) {
-      // Set back the right verge behind the player so the camera clears the first spruce.
+      // Leave the trailhead shelter and the camera approach clear of roadside spruce.
       const setback =
-        side === 1 ? 3.6 * (1 - T.MathUtils.smoothstep(Math.abs(z - forestStartZ - 5), 2, 6)) : 0
+        side === 1
+          ? 3.6 * (1 - T.MathUtils.smoothstep(Math.abs(z - forestStartZ - 5), 2, 6))
+          : 6.5 * (1 - T.MathUtils.smoothstep(Math.abs(z - forestStartZ), 5, 9))
       const x = trail(z) + side * (2.45 + random() * 1.9 + setback)
       if (shore(x, z) || clearing(x, z)) continue
       groups[2].push({ x, z, size: 0.14 + random() * 0.26 })

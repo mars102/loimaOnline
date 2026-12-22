@@ -132,3 +132,75 @@ test('only the driver moves the rig and an occupied sled stays attached', async 
     server.close()
   }
 })
+
+test('forest resets after the last departure and phones stay scoped to the room', async () => {
+  const server = createServer(profiles(':memory:'))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    async function client(name) {
+      let cookie = ''
+      const post = (route, input = {}) =>
+        globalThis.fetch('http://127.0.0.1:' + server.address().port + '/api/' + route, {
+          method: 'POST',
+          headers: { 'X-Loima': '1', 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify(input),
+        })
+      const res = await post('register', { name, data: { trip: null, stag: false } })
+      cookie = res.headers.get('set-cookie').split(';')[0]
+      return post
+    }
+    const a = await client('Первый'),
+      b = await client('Второй')
+
+    const point = { room: 'village', x: 0, z: 168, yaw: 0 }
+    const post = async (user, route, params = {}) => {
+      const r = await user(route, { ...point, ...params })
+      expect(r.status).toBe(200)
+      return r.json()
+    }
+    const forest = await post(a, 'forest', { vehicle: { command: 'drive' } })
+    await post(b, 'forest', {
+      epoch: forest.epoch,
+      fire: { x: 1, z: 168 },
+      dead: [{ id: 'Лиса:0', x: 0, z: 168 }],
+    })
+    const { self, people } = await post(b, 'phone')
+    expect(people).toEqual([{ name: 'Первый', driver: true, forest: true, id: expect.any(String) }])
+    const to = people[0].id
+    const outsider = await client('Третий')
+    const r = await post(outsider, 'createRoom', { private: true, name: 'Тихий' })
+    expect((await outsider('phone', { room: 'village' })).status).toBe(403)
+    expect((await outsider('phone', { room: r.id, to, op: 'ring' })).status).toBe(404)
+    await post(a, 'nearby', { z: 0 })
+    await post(b, 'phone', { op: 'message', to, text: 'Забери у навеса, БЛЯТЬ!' })
+    await post(a, 'nearby', { away: true })
+    const mail = await post(a, 'phone')
+    expect(mail.messages[0]).toMatchObject({ from: self, text: 'Забери у навеса, ***!' })
+    const { call } = await post(b, 'phone', { op: 'ring', to })
+    expect((await post(a, 'phone')).call).toMatchObject({ outgoing: false, peer: self })
+    await post(a, 'phone', { op: 'accept', call: call.id })
+    await post(b, 'phone', { op: 'offer', call: call.id, sdp: 'v=0 test' })
+    expect((await post(a, 'phone')).call.sdp).toBe('v=0 test')
+    await post(a, 'phone', { op: 'end', call: call.id })
+    expect((await post(b, 'phone')).call).toBeNull()
+    await post(a, 'phone', { op: 'message', to: 'all', text: 'Еду! Х.у.й, мебель, страхуй' })
+    expect((await post(b, 'phone')).messages.at(-1).text).toBe('Еду! ***, мебель, страхуй')
+    expect((await post(outsider, 'phone', { room: r.id })).messages).toHaveLength(0)
+    const same = await post(b, 'forest')
+    expect(same.epoch).toBe(forest.epoch)
+    expect(same.fires).toHaveLength(1)
+    expect(same.kills).toHaveLength(1)
+    await post(b, 'nearby', { z: 0 })
+    expect((await a('forest', { ...point, epoch: same.epoch })).status).toBe(410)
+    const fresh = await post(b, 'forest')
+    expect(fresh.epoch).not.toBe(forest.epoch)
+    expect(fresh).toMatchObject({
+      fires: [],
+      kills: [],
+      vehicle: { x: 0, z: 168, driver: null, attached: false },
+    })
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

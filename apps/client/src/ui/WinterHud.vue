@@ -7,6 +7,7 @@ import { wardrobe, type Garment } from '../systems/Hunt'
 import { computed, ref, watch } from 'vue'
 import { useSession } from '../stores/session'
 const session = useSession()
+const connected = computed(() => !!profile.name && profile.visible)
 const editing = ref(false)
 const selected = ref('')
 const items = computed(() => {
@@ -59,6 +60,7 @@ defineEmits<{
   fire: []
   aim: [value: boolean]
   hunt: []
+  phone: []
   interact: []
   tow: [board: boolean]
   replay: []
@@ -116,7 +118,7 @@ function toggleVisibility() {
         {{ session.action }}
       </button>
       <button id="bag" @click="$emit('bag', 'close')">I · Рюкзак</button>
-      <button id="leaveForest" @click="$emit('leave')">Q · В село</button>
+      <button id="leaveForest" @click="$emit('leave')">В село</button>
     </div>
   </div>
   <button
@@ -261,9 +263,41 @@ function toggleVisibility() {
           </section>
           <section>
             <h3>
-              Рюкзак <small>{{ items.length }} поз.</small>
+              Рюкзак <small>{{ items.length + 1 }} поз.</small>
             </h3>
             <div class="items">
+              <button
+                class="packPhone"
+                :disabled="!connected"
+                @click="$emit('phone')"
+                aria-label="Открыть телефон"
+                aria-keyshortcuts="P"
+              >
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                  <g transform="rotate(10 32 32)">
+                    <rect
+                      x="17"
+                      y="3"
+                      width="30"
+                      height="58"
+                      rx="6"
+                      fill="#192628"
+                      stroke="#dcf0a3"
+                      stroke-width="2"
+                    />
+                    <rect x="20" y="10" width="24" height="41" rx="2" fill="#46786b" />
+                    <path d="M20 43 29 28 34 36 39 30 44 41V51H20Z" fill="#173832" />
+                    <circle cx="36" cy="21" r="5" fill="#ffda91" />
+                    <path
+                      d="M28 7h8M30 56h4"
+                      stroke="#dcf0a3"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    />
+                  </g>
+                </svg>
+                Телефон <kbd>P</kbd>
+              </button>
               <button
                 v-for="entry in items"
                 :key="entry.name"
@@ -274,7 +308,7 @@ function toggleVisibility() {
                 >{{ entry.name }}
               </button>
               <div
-                v-for="i in Math.max(0, 6 - items.length)"
+                v-for="i in Math.max(0, 5 - items.length)"
                 :key="i"
                 class="empty"
                 aria-hidden="true"
@@ -282,7 +316,8 @@ function toggleVisibility() {
                 +
               </div>
             </div>
-            <p v-if="!items.length">Рюкзак пуст. За припасами загляни к Вере в лавку.</p>
+            <p v-if="!connected">Телефон доступен в сетевой игре после входа в профиль.</p>
+            <p v-else-if="!items.length">Нажми на телефон, чтобы позвонить или написать игрокам.</p>
             <p v-else-if="selected">{{ selected }} · {{ detail }}</p>
             <p v-else>Выбери предмет, чтобы узнать, где его использовать.</p>
             <b v-if="session.payout" class="price">Добыча на продажу · {{ session.payout }} ₽</b>
@@ -516,6 +551,25 @@ meter {
   border: 1px solid #495858;
   border-bottom: 2px solid #728782;
   font-size: 13px;
+}
+.items .packPhone {
+  background: linear-gradient(145deg, #34574c, #172d29);
+  border-color: #b9da7f;
+  color: #e3f7ac;
+  font-weight: 700;
+}
+.packPhone kbd {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: #d9ef9a;
+  color: #152720;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font: bold 14px monospace;
+}
+.packPhone:disabled {
+  opacity: 0.6;
 }
 .empty {
   display: grid;

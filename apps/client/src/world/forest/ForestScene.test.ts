@@ -678,3 +678,15 @@ it('seats a passenger without giving them the throttle', () => {
   forest.tow(p, false)
   expect(forest.options(p).canSit).toBe(false)
 })
+
+it('warms a waiting player under the shelter without blocking the trail', () => {
+  const { forest, camera, p } = forestFixture()
+  const step = () => forest.update(camera, 0, 0, 0, 0, 0.05, false)
+  for (let i = 0; i < 180; i++) step()
+  const cold = forest.life.warmth
+  p.set(-4, 1.69, forestStartZ)
+  expect(step().hint).toContain('навесом')
+  for (let i = 0; i < 30; i++) step()
+  expect(forest.life.warmth).toBeGreaterThan(cold)
+  expect(forest.scene.getObjectByName('Навес у начала тропы')).toBeTruthy()
+})

@@ -32,6 +32,7 @@ export function forestLayout() {
   }
   for (let i = trees.length - 1; i >= 0; i--)
     if (
+      (Math.abs(trees[i].x + 4.4) < 3.5 && Math.abs(trees[i].z - forestStartZ) < 3.5) ||
       atHut(trees[i].x, trees[i].z, 1.5) ||
       shore(trees[i].x, trees[i].z) ||
       denDistance(trees[i].x, trees[i].z) < 8

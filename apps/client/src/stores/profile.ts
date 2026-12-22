@@ -48,6 +48,9 @@ let offset: number | undefined
 export function worldSeconds() {
   return profile.visible && offset !== undefined ? (performance.now() + offset) / 1000 : undefined
 }
+export function phoneRequest<T>(input: object) {
+  return request<T>('phone', { ...input, room: profile.room })
+}
 async function request<T = Player>(action: string, input: unknown = {}): Promise<T> {
   const sent = performance.now()
   const res = await fetch('/api/' + action, {
@@ -225,7 +228,9 @@ export async function vkDisplayName() {
   return [user.first_name, user.last_name].filter(Boolean).join(' ').trim()
 }
 export type Neighbor = { id: string; name: string; x: number; z: number; yaw: number }
-export function nearby(position: { x: number; z: number; yaw: number } | { leave: true }) {
+export function nearby(
+  position: { x: number; z: number; yaw: number } | { leave: true } | { away: true },
+) {
   return request<Neighbor[]>('nearby', { ...position, room: profile.room })
 }
 

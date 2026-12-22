@@ -785,3 +785,16 @@ body.forest.rescue #winter {
     width: 62px;
   }
 }
+
+@media (max-width: 389px) {
+  .tools:has(.handset) button {
+    width: clamp(34px, 10.5vw, 41px);
+  }
+  .tools:has(.handset) #places {
+    width: 60px;
+    font-size: 12px;
+  }
+  .tools:has(.handset) {
+    gap: 3px;
+  }
+}

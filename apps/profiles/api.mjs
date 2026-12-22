@@ -187,6 +187,44 @@ function transport(room, hunters, me, input, now) {
   return { ...v, seat: v.driver === me.id ? 'drive' : v.passenger === me.id ? 'sit' : null, error }
 }
 
+// Match whole tokens so ordinary words such as «страхуй» and «мебель» survive.
+const lookalikes = {
+  a: 'а',
+  b: 'в',
+  c: 'с',
+  e: 'е',
+  k: 'к',
+  m: 'м',
+  o: 'о',
+  p: 'р',
+  t: 'т',
+  x: 'х',
+  y: 'у',
+  u: 'и',
+  0: 'о',
+  3: 'з',
+  ё: 'е',
+}
+const obscene =
+  /^(?:(?:на|по|за|до|от|вы|про|при|под|раз|об|о|с|в|у|пере|ни|не|рас|ис|долбо|мозго|одно)?[ъь]?(?:ху[йеяию]|хули$|пизд|пезд|бля(?:д|т|ц)|еб(?:а|у|и|л|н|е|о|ы|т|к)|еб$)|бля$|су(?:ка|ки|ку|кой|чар|чк)|муда[кч]|гандон|пид(?:ор|ар|ер)|залуп|хер(?:а|ня|ню|ни|ом|ов|$)|дерьм|говн)/u
+function filterMessage(text) {
+  return text.replace(
+    /[\p{L}\p{N}][\p{L}\p{N}\p{M}\p{Cf}]*(?:[.*_-]+[\p{L}\p{N}][\p{L}\p{N}\p{M}\p{Cf}]*)*/gu,
+    (word) => {
+      const folded = Array.from(
+        word
+          .normalize('NFKC')
+          .toLowerCase()
+          .replace(/[\p{M}\p{Cf}.*_-]/gu, ''),
+        (c) => lookalikes[c] ?? c,
+      )
+        .join('')
+        .replace(/(.)\1+/gu, '$1')
+      return obscene.test(folded) ? '***' : word
+    },
+  )
+}
+
 export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production = false) {
   const db = new DatabaseSync(file)
   const nearby = new Map()
@@ -197,6 +235,94 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
     for (const [id, p] of nearby) if (p.until <= now) nearby.delete(id)
     for (const [id, r] of rooms) if (r.expires <= now) rooms.delete(id)
   }
+  // Mailboxes live only for this room visit. No account IDs or login tokens leave the server.
+  function phone(room, player, sid, input, send) {
+    const now = Date.now()
+    prune(now)
+    const member = nearby.get(player)
+    if (!room || !member || member.room !== room.id || member.sid !== sid) return send(403)
+    member.until = now + 6000
+    if (member.forest) member.forest.until = member.until
+    const list = [...nearby.values()].filter((p) => p.room === room.id)
+    const me = member.phone
+    const peers = list.map((p) => p.phone)
+    const other = peers.find((p) => p.id === input.to && p !== me)
+    for (const p of peers) {
+      const c = p.call
+      if (c && (c.until <= now || !peers.some((q) => q !== p && q.call === c))) p.call = null
+    }
+    const op = input.op
+    if (op === 'message') {
+      const text = typeof input.text === 'string' ? input.text.trim() : ''
+      if (!text || text.length > 240) return send(400)
+      if (!other && input.to !== 'all') return send(404)
+      if (now - me.sent < 400) return send(429)
+      me.sent = now
+      const msg = {
+        id: token(),
+        from: me.id,
+        name: me.name,
+        to: input.to,
+        text: filterMessage(text),
+      }
+      for (const p of peers)
+        if (p === me || p === other || input.to === 'all') {
+          p.messages.push(msg)
+          if (p.messages.length > 60) p.messages.shift()
+        }
+    } else if (op === 'ring') {
+      if (!other) return send(404)
+      if (me.call || other.call) return send(409)
+      if (now - me.rang < 4000) return send(429)
+      me.rang = now
+      me.call = other.call = { id: token(), caller: me.id, until: now + 30000, accepted: false }
+    } else if (op) {
+      const c = me.call
+      if (!c || input.call !== c.id) return send(409)
+      const caller = c.caller === me.id
+      if (op === 'end') {
+        for (const p of peers) if (p.call === c) p.call = null
+      } else if (op === 'accept' && !caller && !c.accepted) {
+        c.accepted = true
+        c.until = now + 30000
+      } else if (
+        c.accepted &&
+        typeof input.sdp === 'string' &&
+        input.sdp.startsWith('v=0') &&
+        input.sdp.length < 7000
+      ) {
+        if (op === 'offer' && caller && !c.offer) c.offer = input.sdp
+        else if (op === 'answer' && !caller && c.offer && !c.answer) {
+          c.answer = input.sdp
+          c.until = now + 3600000
+        } else return send(400)
+      } else return send(400)
+    }
+    const call = me.call
+    const peer = call && peers.find((p) => p !== me && p.call === call)
+    return send(200, {
+      self: me.id,
+      people: list
+        .filter((p) => p !== member)
+        .map((p) => ({
+          id: p.phone.id,
+          name: p.phone.name,
+          forest: !!p.forest,
+          driver: !!p.forest && p.forest.id === room.vehicle?.driver,
+        })),
+      messages: me.messages,
+      call: peer
+        ? {
+            id: call.id,
+            peer: peer.id,
+            name: peer.name,
+            outgoing: call.caller === me.id,
+            accepted: call.accepted,
+            sdp: call.caller === me.id ? call.answer : call.offer,
+          }
+        : null,
+    })
+  }
   function summary(room) {
     const online = [...nearby.values()].filter((p) => p.room === room.id).length
     return { id: room.id, name: room.name, private: room.private, online, capacity }
@@ -206,7 +332,17 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
     const old = nearby.get(player)
     if (old?.room !== room.id && summary(room).online >= capacity) return false
     if (room.id !== 'village') room.expires = now + 1800000
-    nearby.set(player, { room: room.id, sid, point, until: now + (point ? 3200 : 30000) })
+    const phone =
+      old?.room === room.id && old.sid === sid
+        ? old.phone
+        : {
+            id: token(),
+            name: db.prepare('SELECT name FROM players WHERE id=?').get(player).name,
+            messages: [],
+            sent: 0,
+            rang: 0,
+          }
+    nearby.set(player, { room: room.id, sid, point, phone, until: now + (point ? 6000 : 30000) })
     return true
   }
   // Presence is transient. Public IDs are random and never expose VK or database IDs.
@@ -349,6 +485,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         return send(200, [...rooms.values()].filter((r) => !r.private).map(summary))
       }
       if (!player) return send(401)
+      if (action === 'phone') return phone(rooms.get(input.room), player, sid, input, send)
       if (action === 'createRoom' || action === 'joinRoom') {
         prune(Date.now())
         let room = rooms.get(input.room)
@@ -472,11 +609,17 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
         )
           return send(400)
         const previous = db.prepare('SELECT epoch,updated FROM hunts WHERE room=?').get(key)
-        const expired = !previous || previous.updated < now - 1800000
+        // The first visitor after an empty forest starts a fresh epoch. Reject late packets.
+        const expired =
+          !previous ||
+          ![...nearby.values()].some(
+            (p) => p.room === room.id && p.forest?.epoch === previous.epoch,
+          )
         if (input.epoch && (expired || input.epoch !== previous.epoch)) return send(410)
         if (!enter(room, player, sid, null)) return send(409)
         const epoch = expired ? token() : previous.epoch
         if (expired) {
+          if (previous) db.prepare('DELETE FROM game_kills WHERE epoch=?').run(previous.epoch)
           db.prepare(
             'DELETE FROM game_kills WHERE epoch IN (SELECT epoch FROM hunts WHERE updated<?)',
           ).run(now - 1800000)
@@ -493,7 +636,7 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
           db.prepare('INSERT OR REPLACE INTO hunts VALUES(?,?,?)').run(key, epoch, now)
         const name = db.prepare('SELECT name FROM players WHERE id=?').get(player).name
         const id = visit?.forest?.epoch === epoch ? visit.forest.id : token()
-        const until = now + 3200
+        const until = now + 6000
         const member = nearby.get(player)
         member.until = until
         const previousHunter = visit?.forest?.epoch === epoch ? visit.forest : undefined
@@ -633,6 +776,11 @@ export function profiles(file = join(homedir(), '.loima-dev.sqlite'), production
       if (action === 'nearby') {
         const now = Date.now()
         prune(now)
+        if (input.away === true) {
+          const member = nearby.get(player)
+          if (member?.sid === sid && member.room === input.room) member.point = null
+          return send(200, [])
+        }
         if (input.leave === true) {
           if (!nearby.get(player)?.forest) forget(sid)
           return send(200, [])

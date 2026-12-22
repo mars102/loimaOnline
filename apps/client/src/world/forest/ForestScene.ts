@@ -1,3 +1,4 @@
+import { shelter, blocksShelter } from './Shelter'
 import { makeSled } from '../../entities/Sled'
 import { forestNetwork } from './ForestNetwork'
 import { profile } from '../../stores/profile'
@@ -45,6 +46,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   snow.rotation.x = -Math.PI / 2
   snow.position.z = forestStartZ / 2
   scene.add(snow)
+  shelter(scene)
   const { trees, random } = forestLayout()
   let ground: Ground = () => 0
   let snowfall: ((p: T.Vector3, dt: number) => void) | undefined
@@ -205,6 +207,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     }
     return false
   }
+  let firstVehicle = true
   let holdingAxe = false
   let passenger = false,
     attached = false,
@@ -351,6 +354,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     inside = false
   }
   function free(x: number, z: number, r: number) {
+    if (blocksShelter(x, z, r)) return false
     if (atHut(x, z, r)) return false
     if (r > 1 && denDistance(x, z) < 4) return false
     if (range.blocked(x, z, r) || (r > 1 && range.close(new T.Vector3(x, 0, z)) && x < doorX - 7))
@@ -379,6 +383,7 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     flask.forEach((o) => (o.visible = true))
     elapsed = 0
     dressed.clear()
+    firstVehicle = true
     network.reset(profile.visible && !!profile.name)
     sky.intensity = software ? 1.65 : 0.94
     spray?.reset()
@@ -433,6 +438,15 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
   ) {
     const p = camera.position,
       b = bike.position
+    if (network.expired) {
+      if (inside) cabin.stop()
+      inside = false
+      reset(camera)
+      yaw = 0.52
+      pitch = -0.39
+      action = false
+      life.tell('Лес обновлён')
+    }
     network.update(
       camera,
       dt,
@@ -444,6 +458,19 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     const v = network.vehicle
     if (network.online) {
       if (v) {
+        if (firstVehicle) {
+          firstVehicle = false
+          // Only orient the untouched spawn view if the ride is already gone.
+          if (
+            Math.hypot(v.x, v.z - forestStartZ) > 8 &&
+            Math.abs(yaw - 0.52) < 0.01 &&
+            Math.abs(pitch + 0.39) < 0.01 &&
+            Math.hypot(p.x - 1.35, p.z - forestStartZ - 2.35) < 0.2
+          ) {
+            yaw = Math.atan2(p.x + 4.4, p.z - forestStartZ)
+            pitch = 0.04
+          }
+        }
         attached = v.attached
         const target = v.seat === 'drive' ? v : (network.pose() ?? v)
         if (
@@ -550,7 +577,8 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
     if (life.stamina < 2) exhausted = true
     if (life.stamina > 28) exhausted = false
     const run = sprint && !exhausted && !inside && !riding && !!(f || r) && life.stamina > 2
-    const warm = inside || camp.warm(p)
+    const waiting = Math.abs(p.x + 4.4) < 1.15 && Math.abs(p.z - forestStartZ) < 1.65
+    const warm = inside || camp.warm(p) || waiting
     if (!inside) {
       const notice = events.step(
         p,
@@ -929,6 +957,17 @@ export function createForest(software: boolean, voiceUrl: string, hunt = new Hun
           ? 'Дорога перекрыта · Подойди к медвежонку'
           : '') ||
         camp.message ||
+        (!riding && waiting
+          ? network.online
+            ? 'Под навесом тепло · Телефон для вызова водителя'
+            : 'Под навесом тепло'
+          : '') ||
+        (!riding &&
+        network.online &&
+        Math.hypot(p.x, p.z - forestStartZ) < 7 &&
+        Math.hypot(b.x, b.z - forestStartZ) > 8
+          ? 'Мотособака уехала · Открой телефон и попроси забрать у навеса'
+          : '') ||
         (bikeNear && camp.broken ? (camp.burning ? 'Мотособака горит' : 'Мотор сломан') : '') ||
         (pickup
           ? range.mode === 'table'

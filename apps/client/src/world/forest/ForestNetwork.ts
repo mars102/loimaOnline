@@ -50,6 +50,7 @@ export function forestNetwork(
   }
   const { group: players, draw } = remotePlayers(scene, ground)
   const goal = new T.Vector3()
+  let expired = false
   let received = 0,
     retry = 0
   let active = false,
@@ -70,6 +71,7 @@ export function forestNetwork(
   const poses = new Map<string, Pose>()
   function reset(online: boolean) {
     retry = 0
+    expired = false
     active = online
     command = undefined
     call = undefined
@@ -202,6 +204,7 @@ export function forestNetwork(
       .catch((e) => {
         if (generation !== version) return
         retry = Math.min(3500, 250 + retry * 2)
+        if (e.message === '410') expired = true
         profile.network =
           e.message === '410' ? 'Охота завершена. Войди в лес заново' : 'Нет связи с лесом'
       })
@@ -261,6 +264,9 @@ export function forestNetwork(
         fires.push(point)
         last = -Infinity
       }
+    },
+    get expired() {
+      return expired
     },
     get vehicle() {
       return snapshot?.vehicle

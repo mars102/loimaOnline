@@ -66,6 +66,8 @@ test('walk to the bus stop, mount, dismount and return', async ({ page }) => {
   await expect(page.locator('#mount')).toContainText('Сесть')
   await expect(view).toBeHidden()
   await page.keyboard.press('q')
+  await expect(page.locator('#winter')).toBeVisible()
+  await page.locator('#leaveForest').click()
   await expect(page.locator('#winter')).toBeHidden()
   await expect(view).toBeHidden()
   expect(errors).toEqual([])
